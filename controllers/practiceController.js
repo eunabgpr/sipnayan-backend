@@ -66,7 +66,7 @@ const VALID_TOPICS = [
   "Percentages",
   "Properties of Trapezoids and Kites",
   "Triangle Congruence, CPCTC, and Two-Column Proofs",
-  "Quadratic Functions — Modeling, Graphing, and Transformations",
+  "Quadratic Functions â€” Modeling, Graphing, and Transformations",
   "Solving Quadratic Equations",
   "Money & Finance",
   "Graphs & Charts",
@@ -129,7 +129,7 @@ if (
   "Triangle Congruence, CPCTC, and Two-Column Proofs",
 
   // Algebra
-  "Quadratic Functions — Modeling, Graphing, and Transformations",
+  "Quadratic Functions â€” Modeling, Graphing, and Transformations",
   "Solving Quadratic Equations",
 
   // Math Literacy
@@ -269,7 +269,7 @@ if (subject === "Geometry") {
 
 if (subject === "Algebra") {
   const supportedTopics = [
-    "Quadratic Functions — Modeling, Graphing, and Transformations",
+    "Quadratic Functions â€” Modeling, Graphing, and Transformations",
     "Solving Quadratic Equations",
   ];
 
@@ -280,7 +280,7 @@ if (subject === "Algebra") {
   }
 
   switch (topic) {
-    case "Quadratic Functions — Modeling, Graphing, and Transformations":
+    case "Quadratic Functions â€” Modeling, Graphing, and Transformations":
       questions =
         generateQuadraticFunctions(
           difficulty
@@ -1281,6 +1281,103 @@ const totalPracticeCompleted =
     return res.status(500).json({
       message:
         "Failed to retrieve student progress.",
+      error: error.message,
+    });
+  }
+};
+
+// =========================================================
+// STUDENT: GET ALL-TIME XP LEADERBOARD
+// =========================================================
+
+exports.getLeaderboard = async (req, res) => {
+  try {
+    const studentId = Number(req.user.user_id);
+
+    if (!Number.isInteger(studentId) || studentId <= 0) {
+      return res.status(401).json({
+        message: "Invalid authenticated user.",
+      });
+    }
+
+    const [rows] = await db.query(
+      `WITH ranked_students AS (
+        SELECT
+          u.user_id,
+          u.student_number,
+          u.full_name,
+          u.class_id,
+          COALESCE(sp.total_exp, 0) AS total_exp,
+          COALESCE(sp.current_level, 1) AS current_level,
+          ROW_NUMBER() OVER (
+            ORDER BY
+              COALESCE(sp.total_exp, 0) DESC,
+              u.full_name ASC,
+              u.user_id ASC
+          ) AS student_rank
+        FROM users u
+        LEFT JOIN student_progress sp
+          ON sp.student_id = u.user_id
+        WHERE u.role = 'Student'
+          AND u.status = 'Active'
+      )
+      SELECT
+        user_id,
+        student_number,
+        full_name,
+        class_id,
+        total_exp,
+        current_level,
+        student_rank
+      FROM ranked_students
+      WHERE student_rank <= 10
+         OR user_id = ?
+      ORDER BY student_rank ASC`,
+      [studentId]
+    );
+
+    const formattedRows = rows.map((row) => ({
+      rank: Number(row.student_rank),
+      user_id: Number(row.user_id),
+      student_number: row.student_number,
+      full_name: row.full_name,
+      class_id:
+        row.class_id === null
+          ? null
+          : Number(row.class_id),
+      total_exp: Number(row.total_exp) || 0,
+      current_level:
+        Number(row.current_level) || 1,
+      is_current_user:
+        Number(row.user_id) === studentId,
+    }));
+
+    const leaderboard = formattedRows.filter(
+      (student) => student.rank <= 10
+    );
+
+    const currentStudent = formattedRows.find(
+      (student) => student.user_id === studentId
+    );
+
+    if (!currentStudent) {
+      return res.status(404).json({
+        message: "Active student not found.",
+      });
+    }
+
+    return res.status(200).json({
+      message: "Leaderboard retrieved successfully.",
+      ranking_period: "all_time",
+      total: leaderboard.length,
+      leaderboard,
+      current_student: currentStudent,
+    });
+  } catch (error) {
+    console.error("Get leaderboard error:", error);
+
+    return res.status(500).json({
+      message: "Failed to retrieve leaderboard.",
       error: error.message,
     });
   }

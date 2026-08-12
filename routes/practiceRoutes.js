@@ -6,28 +6,21 @@ const {
   submitPractice,
   getMyProgress,
   generatePractice,
+  getLeaderboard,
 } = require("../controllers/practiceController");
 
 const {
   verifyToken,
 } = require("../middleware/auth");
 
-console.log({
-  verifyToken: typeof verifyToken,
-  getStudentQuestions: typeof getStudentQuestions,
-  submitPractice: typeof submitPractice,
-  getMyProgress: typeof getMyProgress,
-  generatePractice: typeof generatePractice,
-});
-
-// Generate a new randomized practice session
+// Generate a randomized practice session
 router.post(
   "/generate",
   verifyToken,
   generatePractice
 );
 
-// Old teacher-created question endpoint
+// Get teacher-created practice questions
 router.get(
   "/questions",
   verifyToken,
@@ -41,11 +34,18 @@ router.post(
   submitPractice
 );
 
-// Get student progress
+// Get the logged-in student's progress
 router.get(
   "/progress",
   verifyToken,
   getMyProgress
+);
+
+// Get the all-time XP leaderboard
+router.get(
+  "/leaderboard",
+  verifyToken,
+  getLeaderboard
 );
 
 module.exports = router;
