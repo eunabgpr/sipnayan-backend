@@ -12,6 +12,8 @@ const {
   updateTeacherQuiz,
   deleteTeacherQuiz,
   getQuizSubmissions,
+  getQuizSubmissionDetails,
+  reviewQuizSubmission,
 } = require(
   "../controllers/teacherQuizController"
 );
@@ -60,7 +62,7 @@ router.delete(
 );
 
 // ======================================
-// Teacher Quiz CRUD
+// Teacher Assessment CRUD
 // ======================================
 
 router.get(
@@ -87,10 +89,26 @@ router.delete(
   deleteTeacherQuiz
 );
 
+// ======================================
+// Teacher Assessment Results and Review
+// ======================================
+
 router.get(
   "/quizzes/:quizId/submissions",
   verifyToken,
   getQuizSubmissions
+);
+
+router.get(
+  "/quizzes/:quizId/submissions/:attemptId",
+  verifyToken,
+  getQuizSubmissionDetails
+);
+
+router.put(
+  "/quizzes/:quizId/submissions/:attemptId/review",
+  verifyToken,
+  reviewQuizSubmission
 );
 
 module.exports = router;

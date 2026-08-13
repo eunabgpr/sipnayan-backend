@@ -52,6 +52,12 @@ const VALID_DIFFICULTIES = [
   "Hard",
 ];
 
+const VALID_PUBLICATION_STATUSES = [
+  "draft",
+  "published",
+  "closed",
+];
+
 function isValidSubjectTopic(
   subject,
   topic
@@ -91,6 +97,58 @@ function toBoolean(
     "yes",
     "on",
   ].includes(normalized);
+}
+
+function parseOptionalDate(value) {
+  if (
+    value === undefined ||
+    value === null ||
+    value === ""
+  ) {
+    return null;
+  }
+
+  const date = new Date(value);
+
+  return Number.isNaN(date.getTime())
+    ? undefined
+    : date;
+}
+
+function mapAssessment(quiz) {
+  return {
+    quiz_id: Number(quiz.quiz_id),
+    title: quiz.title,
+    description: quiz.description,
+    instructions: quiz.instructions,
+    subject: quiz.subject,
+    topic: quiz.topic,
+    difficulty: quiz.difficulty,
+    created_by: Number(quiz.created_by),
+    class_id:
+      quiz.class_id === null
+        ? null
+        : Number(quiz.class_id),
+    is_ai_generated:
+      Boolean(quiz.is_ai_generated),
+    allow_retake:
+      Boolean(quiz.allow_retake),
+    is_active: Boolean(quiz.is_active),
+    time_limit_minutes:
+      quiz.time_limit_minutes === null
+        ? null
+        : Number(quiz.time_limit_minutes),
+    passing_percentage:
+      Number(quiz.passing_percentage),
+    max_attempts:
+      Number(quiz.max_attempts),
+    available_from: quiz.available_from,
+    due_at: quiz.due_at,
+    publication_status:
+      quiz.publication_status,
+    created_at: quiz.created_at,
+    updated_at: quiz.updated_at,
+  };
 }
 
 async function getActiveTeacher(
@@ -170,6 +228,7 @@ exports.getTeacherQuizzes = async (
         q.quiz_id,
         q.title,
         q.description,
+        q.instructions,
         q.subject,
         q.topic,
         q.difficulty,
@@ -179,6 +238,11 @@ exports.getTeacherQuizzes = async (
         q.allow_retake,
         q.is_active,
         q.time_limit_minutes,
+        q.passing_percentage,
+        q.max_attempts,
+        q.available_from,
+        q.due_at,
+        q.publication_status,
         q.created_at,
         q.updated_at,
 
@@ -218,6 +282,7 @@ exports.getTeacherQuizzes = async (
         q.quiz_id,
         q.title,
         q.description,
+        q.instructions,
         q.subject,
         q.topic,
         q.difficulty,
@@ -227,6 +292,11 @@ exports.getTeacherQuizzes = async (
         q.allow_retake,
         q.is_active,
         q.time_limit_minutes,
+        q.passing_percentage,
+        q.max_attempts,
+        q.available_from,
+        q.due_at,
+        q.publication_status,
         q.created_at,
         q.updated_at,
         c.grade_level,
@@ -252,6 +322,9 @@ exports.getTeacherQuizzes = async (
 
         description:
           quiz.description,
+
+        instructions:
+          quiz.instructions,
 
         subject:
           quiz.subject,
@@ -298,6 +371,23 @@ exports.getTeacherQuizzes = async (
             : Number(
                 quiz.time_limit_minutes
               ),
+
+        passing_percentage:
+          Number(
+            quiz.passing_percentage
+          ),
+
+        max_attempts:
+          Number(quiz.max_attempts),
+
+        available_from:
+          quiz.available_from,
+
+        due_at:
+          quiz.due_at,
+
+        publication_status:
+          quiz.publication_status,
 
         total_questions:
           Number(
@@ -348,6 +438,7 @@ exports.createTeacherQuiz = async (
     const {
       title,
       description,
+      instructions,
       subject,
       topic,
       difficulty,
@@ -356,6 +447,11 @@ exports.createTeacherQuiz = async (
       allow_retake,
       is_active,
       time_limit_minutes,
+      passing_percentage,
+      max_attempts,
+      available_from,
+      due_at,
+      publication_status,
     } = req.body;
 
     const trimmedTitle =
@@ -494,11 +590,94 @@ exports.createTeacherQuiz = async (
       }
     }
 
+    const passingPercentage =
+      passing_percentage === undefined ||
+      passing_percentage === null ||
+      passing_percentage === ""
+        ? 75
+        : Number(passing_percentage);
+
+    if (
+      !Number.isFinite(
+        passingPercentage
+      ) ||
+      passingPercentage < 0 ||
+      passingPercentage > 100
+    ) {
+      return res.status(400).json({
+        message:
+          "Passing percentage must be between 0 and 100.",
+      });
+    }
+
+    const maxAttempts =
+      max_attempts === undefined ||
+      max_attempts === null ||
+      max_attempts === ""
+        ? 1
+        : Number(max_attempts);
+
+    if (
+      !Number.isInteger(maxAttempts) ||
+      maxAttempts < 1 ||
+      maxAttempts > 20
+    ) {
+      return res.status(400).json({
+        message:
+          "Maximum attempts must be between 1 and 20.",
+      });
+    }
+
+    const availableFrom =
+      parseOptionalDate(available_from);
+
+    const dueAt =
+      parseOptionalDate(due_at);
+
+    if (availableFrom === undefined) {
+      return res.status(400).json({
+        message:
+          "Invalid availability date.",
+      });
+    }
+
+    if (dueAt === undefined) {
+      return res.status(400).json({
+        message: "Invalid due date.",
+      });
+    }
+
+    if (
+      availableFrom &&
+      dueAt &&
+      dueAt <= availableFrom
+    ) {
+      return res.status(400).json({
+        message:
+          "Due date must be later than the availability date.",
+      });
+    }
+
+    const publicationStatus =
+      publication_status || "draft";
+
+    if (
+      !VALID_PUBLICATION_STATUSES.includes(
+        publicationStatus
+      )
+    ) {
+      return res.status(400).json({
+        message:
+          "Invalid publication status.",
+      });
+    }
+
     const [insertResult] =
       await db.query(
         `INSERT INTO quizzes (
           title,
           description,
+          instructions,
           subject,
           topic,
           difficulty,
@@ -507,9 +686,15 @@ exports.createTeacherQuiz = async (
           is_ai_generated,
           allow_retake,
           is_active,
-          time_limit_minutes
+          time_limit_minutes,
+          passing_percentage,
+          max_attempts,
+          available_from,
+          due_at,
+          publication_status
         )
         VALUES (
+          ?, ?, ?, ?, ?, ?,
           ?, ?, ?, ?, ?, ?,
           ?, ?, ?, ?, ?
         )`,
@@ -519,6 +704,12 @@ exports.createTeacherQuiz = async (
           description
             ? String(
                 description
+              ).trim()
+            : null,
+
+          instructions
+            ? String(
+                instructions
               ).trim()
             : null,
 
@@ -550,6 +741,11 @@ exports.createTeacherQuiz = async (
             : 0,
 
           timeLimitMinutes,
+          passingPercentage,
+          maxAttempts,
+          availableFrom,
+          dueAt,
+          publicationStatus,
         ]
       );
 
@@ -562,6 +758,7 @@ exports.createTeacherQuiz = async (
           quiz_id,
           title,
           description,
+          instructions,
           subject,
           topic,
           difficulty,
@@ -571,6 +768,11 @@ exports.createTeacherQuiz = async (
           allow_retake,
           is_active,
           time_limit_minutes,
+          passing_percentage,
+          max_attempts,
+          available_from,
+          due_at,
+          publication_status,
           created_at,
           updated_at
          FROM quizzes
@@ -586,66 +788,7 @@ exports.createTeacherQuiz = async (
       message:
         "Quiz created successfully.",
 
-      quiz: {
-        quiz_id:
-          Number(quiz.quiz_id),
-
-        title:
-          quiz.title,
-
-        description:
-          quiz.description,
-
-        subject:
-          quiz.subject,
-
-        topic:
-          quiz.topic,
-
-        difficulty:
-          quiz.difficulty,
-
-        created_by:
-          Number(
-            quiz.created_by
-          ),
-
-        class_id:
-          quiz.class_id === null
-            ? null
-            : Number(
-                quiz.class_id
-              ),
-
-        is_ai_generated:
-          Boolean(
-            quiz.is_ai_generated
-          ),
-
-        allow_retake:
-          Boolean(
-            quiz.allow_retake
-          ),
-
-        is_active:
-          Boolean(
-            quiz.is_active
-          ),
-
-        time_limit_minutes:
-          quiz.time_limit_minutes ===
-          null
-            ? null
-            : Number(
-                quiz.time_limit_minutes
-              ),
-
-        created_at:
-          quiz.created_at,
-
-        updated_at:
-          quiz.updated_at,
-      },
+      quiz: mapAssessment(quiz),
     });
   } catch (error) {
     console.error(
@@ -741,6 +884,16 @@ exports.updateTeacherQuiz = async (
             ).trim()
           : null
         : existingQuiz.description;
+
+    const nextInstructions =
+      req.body.instructions !==
+      undefined
+        ? req.body.instructions
+          ? String(
+              req.body.instructions
+            ).trim()
+          : null
+        : existingQuiz.instructions;
 
     const nextSubject =
       req.body.subject !== undefined
@@ -904,6 +1057,111 @@ exports.updateTeacherQuiz = async (
       }
     }
 
+    const nextPassingPercentage =
+      req.body.passing_percentage !==
+      undefined
+        ? Number(
+            req.body.passing_percentage
+          )
+        : Number(
+            existingQuiz
+              .passing_percentage
+          );
+
+    if (
+      !Number.isFinite(
+        nextPassingPercentage
+      ) ||
+      nextPassingPercentage < 0 ||
+      nextPassingPercentage > 100
+    ) {
+      return res.status(400).json({
+        message:
+          "Passing percentage must be between 0 and 100.",
+      });
+    }
+
+    const nextMaxAttempts =
+      req.body.max_attempts !==
+      undefined
+        ? Number(
+            req.body.max_attempts
+          )
+        : Number(
+            existingQuiz.max_attempts
+          );
+
+    if (
+      !Number.isInteger(
+        nextMaxAttempts
+      ) ||
+      nextMaxAttempts < 1 ||
+      nextMaxAttempts > 20
+    ) {
+      return res.status(400).json({
+        message:
+          "Maximum attempts must be between 1 and 20.",
+      });
+    }
+
+    const nextAvailableFrom =
+      req.body.available_from !==
+      undefined
+        ? parseOptionalDate(
+            req.body.available_from
+          )
+        : existingQuiz.available_from;
+
+    const nextDueAt =
+      req.body.due_at !== undefined
+        ? parseOptionalDate(
+            req.body.due_at
+          )
+        : existingQuiz.due_at;
+
+    if (nextAvailableFrom === undefined) {
+      return res.status(400).json({
+        message:
+          "Invalid availability date.",
+      });
+    }
+
+    if (nextDueAt === undefined) {
+      return res.status(400).json({
+        message: "Invalid due date.",
+      });
+    }
+
+    if (
+      nextAvailableFrom &&
+      nextDueAt &&
+      new Date(nextDueAt) <=
+        new Date(nextAvailableFrom)
+    ) {
+      return res.status(400).json({
+        message:
+          "Due date must be later than the availability date.",
+      });
+    }
+
+    const nextPublicationStatus =
+      req.body.publication_status !==
+      undefined
+        ? req.body.publication_status
+        : existingQuiz
+            .publication_status;
+
+    if (
+      !VALID_PUBLICATION_STATUSES.includes(
+        nextPublicationStatus
+      )
+    ) {
+      return res.status(400).json({
+        message:
+          "Invalid publication status.",
+      });
+    }
+
     const nextAiGenerated =
       req.body.is_ai_generated !==
       undefined
@@ -941,6 +1199,7 @@ exports.updateTeacherQuiz = async (
        SET
          title = ?,
          description = ?,
+         instructions = ?,
          subject = ?,
          topic = ?,
          difficulty = ?,
@@ -948,12 +1207,18 @@ exports.updateTeacherQuiz = async (
          is_ai_generated = ?,
          allow_retake = ?,
          is_active = ?,
-         time_limit_minutes = ?
+         time_limit_minutes = ?,
+         passing_percentage = ?,
+         max_attempts = ?,
+         available_from = ?,
+         due_at = ?,
+         publication_status = ?
        WHERE quiz_id = ?
          AND created_by = ?`,
       [
         nextTitle,
         nextDescription,
+        nextInstructions,
         nextSubject,
         nextTopic,
         nextDifficulty,
@@ -968,6 +1233,11 @@ exports.updateTeacherQuiz = async (
           ? 1
           : 0,
         nextTimeLimit,
+        nextPassingPercentage,
+        nextMaxAttempts,
+        nextAvailableFrom,
+        nextDueAt,
+        nextPublicationStatus,
         quizId,
         teacherId,
       ]
@@ -979,6 +1249,7 @@ exports.updateTeacherQuiz = async (
           quiz_id,
           title,
           description,
+          instructions,
           subject,
           topic,
           difficulty,
@@ -988,6 +1259,11 @@ exports.updateTeacherQuiz = async (
           allow_retake,
           is_active,
           time_limit_minutes,
+          passing_percentage,
+          max_attempts,
+          available_from,
+          due_at,
+          publication_status,
           created_at,
           updated_at
          FROM quizzes
@@ -1003,66 +1279,7 @@ exports.updateTeacherQuiz = async (
       message:
         "Quiz updated successfully.",
 
-      quiz: {
-        quiz_id:
-          Number(quiz.quiz_id),
-
-        title:
-          quiz.title,
-
-        description:
-          quiz.description,
-
-        subject:
-          quiz.subject,
-
-        topic:
-          quiz.topic,
-
-        difficulty:
-          quiz.difficulty,
-
-        created_by:
-          Number(
-            quiz.created_by
-          ),
-
-        class_id:
-          quiz.class_id === null
-            ? null
-            : Number(
-                quiz.class_id
-              ),
-
-        is_ai_generated:
-          Boolean(
-            quiz.is_ai_generated
-          ),
-
-        allow_retake:
-          Boolean(
-            quiz.allow_retake
-          ),
-
-        is_active:
-          Boolean(
-            quiz.is_active
-          ),
-
-        time_limit_minutes:
-          quiz.time_limit_minutes ===
-          null
-            ? null
-            : Number(
-                quiz.time_limit_minutes
-              ),
-
-        created_at:
-          quiz.created_at,
-
-        updated_at:
-          quiz.updated_at,
-      },
+      quiz: mapAssessment(quiz),
     });
   } catch (error) {
     console.error(
@@ -1282,7 +1499,12 @@ exports.getQuizSubmissions = async (
 
     const [quizRows] =
       await db.query(
-        `SELECT quiz_id
+        `SELECT
+           quiz_id,
+           title,
+           class_id,
+           passing_percentage,
+           publication_status
          FROM quizzes
          WHERE quiz_id = ?
            AND created_by = ?
@@ -1334,9 +1556,30 @@ exports.getQuizSubmissions = async (
         [quizId]
       );
 
-    return res.status(200).json({
-      submissions: rows.map(
-        (row) => ({
+    const assessment = quizRows[0];
+
+    const submissions = rows.map(
+      (row) => {
+        const score =
+          Number(row.score) || 0;
+
+        const totalQuestions =
+          Number(
+            row.total_questions
+          ) || 0;
+
+        const percentage =
+          totalQuestions === 0
+            ? 0
+            : Number(
+                (
+                  (score /
+                    totalQuestions) *
+                  100
+                ).toFixed(2)
+              );
+
+        return {
           attempt_id:
             Number(
               row.attempt_id
@@ -1356,13 +1599,19 @@ exports.getQuizSubmissions = async (
           status:
             row.status,
 
-          score:
-            Number(row.score) || 0,
+          score,
 
           total_questions:
+            totalQuestions,
+
+          percentage,
+
+          passed:
+            percentage >=
             Number(
-              row.total_questions
-            ) || 0,
+              assessment
+                .passing_percentage
+            ),
 
           submitted_at:
             row.submitted_at,
@@ -1372,8 +1621,64 @@ exports.getQuizSubmissions = async (
 
           teacher_feedback:
             row.teacher_feedback,
-        })
-      ),
+        };
+      }
+    );
+
+    const submittedCount =
+      submissions.length;
+
+    const averagePercentage =
+      submittedCount === 0
+        ? 0
+        : Number(
+            (
+              submissions.reduce(
+                (sum, submission) =>
+                  sum +
+                  submission.percentage,
+                0
+              ) / submittedCount
+            ).toFixed(2)
+          );
+
+    return res.status(200).json({
+      assessment: {
+        quiz_id:
+          Number(assessment.quiz_id),
+        title: assessment.title,
+        class_id:
+          assessment.class_id === null
+            ? null
+            : Number(
+                assessment.class_id
+              ),
+        passing_percentage:
+          Number(
+            assessment
+              .passing_percentage
+          ),
+        publication_status:
+          assessment
+            .publication_status,
+      },
+      summary: {
+        submitted_count:
+          submittedCount,
+        passed_count:
+          submissions.filter(
+            (submission) =>
+              submission.passed
+          ).length,
+        failed_count:
+          submissions.filter(
+            (submission) =>
+              !submission.passed
+          ).length,
+        average_percentage:
+          averagePercentage,
+      },
+      submissions,
     });
   } catch (error) {
     console.error(
@@ -1386,5 +1691,400 @@ exports.getQuizSubmissions = async (
         "Failed to retrieve quiz submissions.",
       error: error.message,
     });
+  }
+};
+
+// =========================================================
+// TEACHER: GET ONE SUBMISSION WITH ANSWERS
+// GET /api/teacher/quizzes/:quizId/submissions/:attemptId
+// =========================================================
+
+exports.getQuizSubmissionDetails = async (
+  req,
+  res
+) => {
+  try {
+    const teacherId =
+      req.user.user_id;
+
+    const quizId = Number(
+      req.params.quizId
+    );
+
+    const attemptId = Number(
+      req.params.attemptId
+    );
+
+    if (
+      !Number.isInteger(quizId) ||
+      quizId <= 0 ||
+      !Number.isInteger(attemptId) ||
+      attemptId <= 0
+    ) {
+      return res.status(400).json({
+        message:
+          "Invalid quiz or attempt ID.",
+      });
+    }
+
+    const [attemptRows] =
+      await db.query(
+        `SELECT
+           qa.attempt_id,
+           qa.quiz_id,
+           qa.student_id,
+           qa.status,
+           qa.score,
+           qa.total_questions,
+           qa.exp_earned,
+           qa.started_at,
+           qa.completed_at,
+           qa.submitted_at,
+           qa.returned_at,
+           qa.teacher_feedback,
+           q.title,
+           q.passing_percentage,
+           u.full_name AS student_name,
+           u.student_number
+         FROM quiz_attempts qa
+         INNER JOIN quizzes q
+           ON q.quiz_id = qa.quiz_id
+          AND q.created_by = ?
+         INNER JOIN users u
+           ON u.user_id = qa.student_id
+          AND u.role = 'Student'
+         WHERE qa.attempt_id = ?
+           AND qa.quiz_id = ?
+         LIMIT 1`,
+        [
+          teacherId,
+          attemptId,
+          quizId,
+        ]
+      );
+
+    if (attemptRows.length === 0) {
+      return res.status(404).json({
+        message:
+          "Submission not found or does not belong to this teacher.",
+      });
+    }
+
+    const attempt = attemptRows[0];
+
+    const [answerRows] =
+      await db.query(
+        `SELECT
+           qaa.id AS answer_id,
+           qaa.question_id,
+           qaa.selected_answer,
+           qaa.is_correct,
+           qaa.points_awarded,
+           qaa.teacher_feedback,
+           qq.question_text,
+           qq.image_url,
+           qq.option_a,
+           qq.option_b,
+           qq.option_c,
+           qq.option_d,
+           qq.correct_answer,
+           qq.explanation,
+           qq.exp_reward
+         FROM quiz_attempt_answers qaa
+         INNER JOIN quiz_questions qq
+           ON qq.question_id =
+              qaa.question_id
+          AND qq.quiz_id = ?
+         WHERE qaa.attempt_id = ?
+         ORDER BY qq.question_id ASC`,
+        [quizId, attemptId]
+      );
+
+    const score =
+      Number(attempt.score) || 0;
+
+    const totalQuestions =
+      Number(
+        attempt.total_questions
+      ) || 0;
+
+    const percentage =
+      totalQuestions === 0
+        ? 0
+        : Number(
+            (
+              (score / totalQuestions) *
+              100
+            ).toFixed(2)
+          );
+
+    return res.status(200).json({
+      submission: {
+        attempt_id:
+          Number(attempt.attempt_id),
+        quiz_id:
+          Number(attempt.quiz_id),
+        assessment_title:
+          attempt.title,
+        student_id:
+          Number(attempt.student_id),
+        student_number:
+          attempt.student_number,
+        student_name:
+          attempt.student_name,
+        status: attempt.status,
+        score,
+        total_questions:
+          totalQuestions,
+        percentage,
+        passing_percentage:
+          Number(
+            attempt.passing_percentage
+          ),
+        passed:
+          percentage >=
+          Number(
+            attempt.passing_percentage
+          ),
+        exp_earned:
+          Number(attempt.exp_earned) ||
+          0,
+        started_at:
+          attempt.started_at,
+        completed_at:
+          attempt.completed_at,
+        submitted_at:
+          attempt.submitted_at,
+        returned_at:
+          attempt.returned_at,
+        teacher_feedback:
+          attempt.teacher_feedback,
+        answers: answerRows.map(
+          (answer) => ({
+            answer_id:
+              Number(answer.answer_id),
+            question_id:
+              Number(
+                answer.question_id
+              ),
+            question_text:
+              answer.question_text,
+            image_url:
+              answer.image_url,
+            options: {
+              A: answer.option_a,
+              B: answer.option_b,
+              C: answer.option_c,
+              D: answer.option_d,
+            },
+            selected_answer:
+              answer.selected_answer,
+            correct_answer:
+              answer.correct_answer,
+            is_correct:
+              Boolean(answer.is_correct),
+            points_awarded:
+              Number(
+                answer.points_awarded
+              ) || 0,
+            available_points:
+              Number(answer.exp_reward) ||
+              0,
+            explanation:
+              answer.explanation,
+            teacher_feedback:
+              answer.teacher_feedback,
+          })
+        ),
+      },
+    });
+  } catch (error) {
+    console.error(
+      "Get quiz submission details error:",
+      error
+    );
+
+    return res.status(500).json({
+      message:
+        "Failed to retrieve submission details.",
+      error: error.message,
+    });
+  }
+};
+
+// =========================================================
+// TEACHER: REVIEW AND RETURN A SUBMISSION
+// PUT /api/teacher/quizzes/:quizId/submissions/:attemptId/review
+// =========================================================
+
+exports.reviewQuizSubmission = async (
+  req,
+  res
+) => {
+  let connection;
+  let transactionStarted = false;
+
+  try {
+    const teacherId =
+      req.user.user_id;
+
+    const quizId = Number(
+      req.params.quizId
+    );
+
+    const attemptId = Number(
+      req.params.attemptId
+    );
+
+    if (
+      !Number.isInteger(quizId) ||
+      quizId <= 0 ||
+      !Number.isInteger(attemptId) ||
+      attemptId <= 0
+    ) {
+      return res.status(400).json({
+        message:
+          "Invalid quiz or attempt ID.",
+      });
+    }
+
+    const overallFeedback =
+      req.body.teacher_feedback ===
+      undefined
+        ? null
+        : String(
+            req.body.teacher_feedback ||
+              ""
+          ).trim() || null;
+
+    const answerFeedback =
+      Array.isArray(
+        req.body.answer_feedback
+      )
+        ? req.body.answer_feedback
+        : [];
+
+    connection =
+      await db.getConnection();
+
+    await connection
+      .beginTransaction();
+
+    transactionStarted = true;
+
+    const [attemptRows] =
+      await connection.query(
+        `SELECT qa.attempt_id
+         FROM quiz_attempts qa
+         INNER JOIN quizzes q
+           ON q.quiz_id = qa.quiz_id
+          AND q.created_by = ?
+         WHERE qa.attempt_id = ?
+           AND qa.quiz_id = ?
+           AND qa.status IN (
+             'submitted',
+             'returned'
+           )
+         LIMIT 1
+         FOR UPDATE`,
+        [
+          teacherId,
+          attemptId,
+          quizId,
+        ]
+      );
+
+    if (attemptRows.length === 0) {
+      await connection.rollback();
+      transactionStarted = false;
+
+      return res.status(404).json({
+        message:
+          "Submitted attempt not found or does not belong to this teacher.",
+      });
+    }
+
+    for (const item of answerFeedback) {
+      const answerId = Number(
+        item.answer_id
+      );
+
+      if (
+        !Number.isInteger(answerId) ||
+        answerId <= 0
+      ) {
+        await connection.rollback();
+        transactionStarted = false;
+
+        return res.status(400).json({
+          message:
+            "Each answer feedback item requires a valid answer_id.",
+        });
+      }
+
+      const feedback =
+        String(
+          item.teacher_feedback || ""
+        ).trim() || null;
+
+      await connection.query(
+        `UPDATE quiz_attempt_answers
+         SET teacher_feedback = ?
+         WHERE id = ?
+           AND attempt_id = ?`,
+        [
+          feedback,
+          answerId,
+          attemptId,
+        ]
+      );
+    }
+
+    await connection.query(
+      `UPDATE quiz_attempts
+       SET
+         teacher_feedback = ?,
+         status = 'returned',
+         returned_at = CURRENT_TIMESTAMP
+       WHERE attempt_id = ?
+         AND quiz_id = ?`,
+      [
+        overallFeedback,
+        attemptId,
+        quizId,
+      ]
+    );
+
+    await connection.commit();
+    transactionStarted = false;
+
+    return res.status(200).json({
+      message:
+        "Assessment feedback returned successfully.",
+      attempt_id: attemptId,
+      status: "returned",
+    });
+  } catch (error) {
+    if (
+      connection &&
+      transactionStarted
+    ) {
+      await connection.rollback();
+    }
+
+    console.error(
+      "Review quiz submission error:",
+      error
+    );
+
+    return res.status(500).json({
+      message:
+        "Failed to review submission.",
+      error: error.message,
+    });
+  } finally {
+    if (connection) {
+      connection.release();
+    }
   }
 };
