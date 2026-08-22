@@ -5,23 +5,16 @@ const cors = require("cors");
 const multer = require("multer");
 
 const db = require("./config/database");
-const {
-  uploadsRoot,
-} = require("./config/reviewerUpload");
+const { uploadsRoot } = require("./config/reviewerUpload");
 
 const teacherRoutes = require("./routes/teacherRoutes");
 const authRoutes = require("./routes/authRoutes");
 const practiceRoutes = require("./routes/practiceRoutes");
-const practiceQuestionRoutes = require(
-  "./routes/practiceQuestionRoutes"
-);
-const teacherQuizRoutes = require(
-  "./routes/teacherQuizRoutes"
-);
-const studentQuizRoutes = require(
-  "./routes/studentQuizRoutes"
-);
+const practiceQuestionRoutes = require("./routes/practiceQuestionRoutes");
+const teacherQuizRoutes = require("./routes/teacherQuizRoutes");
+const studentQuizRoutes = require("./routes/studentQuizRoutes");
 const reviewerRoutes = require("./routes/reviewerRoutes");
+const assignmentRoutes = require("./routes/assignmentRoutes");
 
 const app = express();
 
@@ -31,22 +24,13 @@ app.use(express.json());
 app.use("/uploads", express.static(uploadsRoot));
 
 app.use("/api/auth", authRoutes);
-
-// Student practice routes
 app.use("/api/practice", practiceRoutes);
-
-// Teacher practice-question CRUD routes
-app.use(
-  "/api/practice-questions",
-  practiceQuestionRoutes
-);
-
+app.use("/api/practice-questions", practiceQuestionRoutes);
 app.use("/api/teacher", teacherRoutes);
 app.use("/api/teacher", teacherQuizRoutes);
 app.use("/api/quizzes", studentQuizRoutes);
-
-// Teacher and student topic-reviewer routes
 app.use("/api/reviewers", reviewerRoutes);
+app.use("/api/assignments", assignmentRoutes);
 
 app.get("/", (req, res) => {
   res.send("Sipnayan API Running 🚀");
