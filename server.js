@@ -2,42 +2,33 @@ require("dotenv").config();
 
 const express = require("express");
 const cors = require("cors");
+const multer = require("multer");
 
 const db = require("./config/database");
-const path = require("path");
+const {
+  uploadsRoot,
+} = require("./config/reviewerUpload");
 
 const teacherRoutes = require("./routes/teacherRoutes");
-
 const authRoutes = require("./routes/authRoutes");
 const practiceRoutes = require("./routes/practiceRoutes");
 const practiceQuestionRoutes = require(
   "./routes/practiceQuestionRoutes"
 );
-
 const teacherQuizRoutes = require(
   "./routes/teacherQuizRoutes"
 );
-
 const studentQuizRoutes = require(
   "./routes/studentQuizRoutes"
 );
+const reviewerRoutes = require("./routes/reviewerRoutes");
 
 const app = express();
-
-
 
 app.use(cors());
 app.use(express.json());
 
-app.use(
-  "/uploads",
-  express.static(
-    path.join(
-      __dirname,
-      "uploads"
-    )
-  )
-);
+app.use("/uploads", express.static(uploadsRoot));
 
 app.use("/api/auth", authRoutes);
 
@@ -51,38 +42,26 @@ app.use(
 );
 
 app.use("/api/teacher", teacherRoutes);
+app.use("/api/teacher", teacherQuizRoutes);
+app.use("/api/quizzes", studentQuizRoutes);
 
-app.use(
-  "/api/teacher",
-  teacherQuizRoutes
-);
-
-app.use(
-  "/api/quizzes",
-  studentQuizRoutes
-);
+// Teacher and student topic-reviewer routes
+app.use("/api/reviewers", reviewerRoutes);
 
 app.get("/", (req, res) => {
   res.send("Sipnayan API Running 🚀");
 });
 
-
-
 app.get("/health", async (req, res) => {
   try {
-    const [rows] = await db.query(
-      "SELECT 1 AS status"
-    );
+    const [rows] = await db.query("SELECT 1 AS status");
 
     return res.status(200).json({
       message: "Database connected successfully!",
       database: rows,
     });
   } catch (error) {
-    console.error(
-      "Database health-check error:",
-      error
-    );
+    console.error("Database health-check error:", error);
 
     return res.status(500).json({
       message: "Database connection failed.",
@@ -91,49 +70,33 @@ app.get("/health", async (req, res) => {
   }
 });
 
+app.use((error, req, res, next) => {
+  console.error("Unhandled server error:", error);
+
+  if (error instanceof multer.MulterError) {
+    return res.status(400).json({
+      message: "Image upload failed.",
+      error:
+        error.code === "LIMIT_FILE_SIZE"
+          ? "Each image must not exceed 5 MB."
+          : error.code === "LIMIT_FILE_COUNT"
+            ? "A reviewer accepts up to 5 images per upload."
+            : error.message,
+    });
+  }
+
+  if (error) {
+    return res.status(400).json({
+      message: "The request could not be processed.",
+      error: error.message,
+    });
+  }
+
+  next();
+});
+
 const PORT = process.env.PORT || 3000;
 
-app.use(
-  (
-    error,
-    req,
-    res,
-    next
-  ) => {
-    console.error(
-      "Unhandled server error:",
-      error
-    );
-
-    if (
-      error instanceof
-      require("multer").MulterError
-    ) {
-      return res.status(400).json({
-        message:
-          "Image upload failed.",
-        error:
-          error.code ===
-          "LIMIT_FILE_SIZE"
-            ? "The image must not exceed 5 MB."
-            : error.message,
-      });
-    }
-
-    if (error) {
-      return res.status(400).json({
-        message:
-          "The request could not be processed.",
-        error: error.message,
-      });
-    }
-
-    next();
-  }
-);
-
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(
-    `🚀 Server running on port ${PORT}`
-  );
+  console.log(`🚀 Server running on port ${PORT}`);
 });
