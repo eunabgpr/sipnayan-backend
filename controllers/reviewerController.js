@@ -15,19 +15,12 @@ const SUBJECT_TOPICS = {
     "Percentages",
   ],
   Algebra: [
-    "Variables & Expressions",
-    "Linear Equations",
-    "Inequalities",
-    "Quadratics",
-    "Functions",
+    "Quadratic Functions — Modeling, Graphing, and Transformations",
+    "Solving Quadratic Equations",
   ],
   Geometry: [
-    "Basic Shapes",
-    "Angles",
-    "Perimeter",
-    "Area",
-    "Volume",
-    "Coordinate Geometry",
+    "Properties of Trapezoids and Kites",
+    "Triangle Congruence, CPCTC, and Two-Column Proofs",
   ],
   "Math Literacy": [
     "Money & Finance",

@@ -1,12 +1,29 @@
 const db = require("../config/database");
 
-const VALID_TOPICS = [
-  "Basic Operations",
-  "Fractions",
-  "Decimals",
-  "Ratios",
-  "Percentages",
-];
+const VALID_SUBJECT_TOPICS = {
+  Arithmetic: [
+    "Basic Operations",
+    "Fractions",
+    "Decimals",
+    "Ratios",
+    "Percentages",
+  ],
+  Algebra: [
+    "Quadratic Functions — Modeling, Graphing, and Transformations",
+    "Solving Quadratic Equations",
+  ],
+  Geometry: [
+    "Properties of Trapezoids and Kites",
+    "Triangle Congruence, CPCTC, and Two-Column Proofs",
+  ],
+  "Math Literacy": [
+    "Money & Finance",
+    "Graphs & Charts",
+    "Measurement",
+    "Data Interpretation",
+    "Time & Schedules",
+  ],
+};
 
 const VALID_DIFFICULTIES = [
   "Easy",
@@ -133,9 +150,9 @@ exports.createQuestion = async (req, res) => {
       });
     }
 
-    if (!VALID_TOPICS.includes(topic)) {
+    if (!VALID_SUBJECT_TOPICS[subject]?.includes(topic)) {
       return res.status(400).json({
-        message: "Invalid topic.",
+        message: "Invalid topic for the selected subject.",
       });
     }
 
@@ -165,11 +182,18 @@ exports.createQuestion = async (req, res) => {
 
     if (class_id) {
       const [classes] = await db.query(
-        `SELECT class_id
-         FROM classes
-         WHERE class_id = ?
-           AND teacher_id = ?`,
-        [class_id, teacherId]
+        `SELECT c.class_id
+         FROM classes c
+         INNER JOIN users teacher
+           ON teacher.user_id = ?
+          AND teacher.role = 'Teacher'
+          AND teacher.status = 'Active'
+         WHERE c.class_id = ?
+           AND (
+             c.teacher_id = ?
+             OR teacher.class_id = c.class_id
+           )`,
+        [teacherId, class_id, teacherId]
       );
 
       if (classes.length === 0) {
@@ -279,9 +303,9 @@ exports.updateQuestion = async (req, res) => {
       });
     }
 
-    if (!VALID_TOPICS.includes(topic)) {
+    if (!VALID_SUBJECT_TOPICS[subject]?.includes(topic)) {
       return res.status(400).json({
-        message: "Invalid topic.",
+        message: "Invalid topic for the selected subject.",
       });
     }
 
@@ -311,11 +335,18 @@ exports.updateQuestion = async (req, res) => {
 
     if (class_id) {
       const [classes] = await db.query(
-        `SELECT class_id
-         FROM classes
-         WHERE class_id = ?
-           AND teacher_id = ?`,
-        [class_id, teacherId]
+        `SELECT c.class_id
+         FROM classes c
+         INNER JOIN users teacher
+           ON teacher.user_id = ?
+          AND teacher.role = 'Teacher'
+          AND teacher.status = 'Active'
+         WHERE c.class_id = ?
+           AND (
+             c.teacher_id = ?
+             OR teacher.class_id = c.class_id
+           )`,
+        [teacherId, class_id, teacherId]
       );
 
       if (classes.length === 0) {
