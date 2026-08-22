@@ -4,38 +4,25 @@ const router = express.Router();
 
 const {
   verifyToken,
+  requireTeacher,
 } = require("../middleware/auth");
 
 const {
+  getTeacherClasses,
   getTeacherDashboard,
   getTeacherStudents,
   getStudentAssessments,
   getStudentAssessmentDetails,
-} = require(
-  "../controllers/teacherDashboardController"
-);
+} = require("../controllers/teacherDashboardController");
 
-router.get(
-  "/dashboard",
-  verifyToken,
-  getTeacherDashboard
-);
+router.use(verifyToken, requireTeacher);
 
-router.get(
-  "/students",
-  verifyToken,
-  getTeacherStudents
-);
-
-router.get(
-  "/assessments",
-  verifyToken,
-  getStudentAssessments
-);
-
+router.get("/classes", getTeacherClasses);
+router.get("/dashboard", getTeacherDashboard);
+router.get("/students", getTeacherStudents);
+router.get("/assessments", getStudentAssessments);
 router.get(
   "/students/:studentId/assessment",
-  verifyToken,
   getStudentAssessmentDetails
 );
 

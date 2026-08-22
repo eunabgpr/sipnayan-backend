@@ -25,7 +25,7 @@ async function getTeacherContext(req) {
     : null;
 
   const [rows] = await db.query(
-    `SELECT user_id, full_name, class_id
+    `SELECT user_id, full_name
      FROM users
      WHERE user_id = ?
        AND role = 'Teacher'
@@ -37,9 +37,6 @@ async function getTeacherContext(req) {
   if (!rows.length) return null;
 
   const teacher = rows[0];
-  const assignedClassId = teacher.class_id === null
-    ? null
-    : Number(teacher.class_id);
 
   if (
     requestedClassId !== null &&
@@ -48,11 +45,25 @@ async function getTeacherContext(req) {
     return { error: "Invalid class_id.", status: 400 };
   }
 
-  if (
-    requestedClassId !== null &&
-    assignedClassId !== null &&
-    requestedClassId !== assignedClassId
-  ) {
+  const [classes] = await db.query(
+    `SELECT
+       class_id,
+       grade_level,
+       section,
+       school_year
+     FROM classes
+     WHERE teacher_id = ?
+     ORDER BY school_year DESC, grade_level ASC, section ASC`,
+    [teacherId]
+  );
+
+  const selectedClass = requestedClassId === null
+    ? classes[0] || null
+    : classes.find(
+        (item) => Number(item.class_id) === requestedClassId
+      );
+
+  if (requestedClassId !== null && !selectedClass) {
     return {
       error: "Teacher cannot access another class.",
       status: 403,
@@ -62,9 +73,60 @@ async function getTeacherContext(req) {
   return {
     teacherId,
     teacherName: teacher.full_name,
-    classId: requestedClassId ?? assignedClassId,
+    classId: selectedClass ? Number(selectedClass.class_id) : null,
+    classes,
   };
 }
+
+exports.getTeacherClasses = async (req, res) => {
+  try {
+    const teacherId = Number(req.user.user_id);
+
+    const [classes] = await db.query(
+      `SELECT
+         c.class_id,
+         c.grade_level,
+         c.section,
+         c.school_year,
+         c.created_at,
+         COUNT(u.user_id) AS total_students
+       FROM classes c
+       LEFT JOIN users u
+         ON u.class_id = c.class_id
+        AND u.role = 'Student'
+        AND u.status = 'Active'
+       WHERE c.teacher_id = ?
+       GROUP BY
+         c.class_id,
+         c.grade_level,
+         c.section,
+         c.school_year,
+         c.created_at
+       ORDER BY
+         c.school_year DESC,
+         c.grade_level ASC,
+         c.section ASC`,
+      [teacherId]
+    );
+
+    return res.status(200).json({
+      message: "Teacher classes retrieved successfully.",
+      total: classes.length,
+      classes: classes.map((item) => ({
+        ...item,
+        class_id: Number(item.class_id),
+        total_students: Number(item.total_students) || 0,
+      })),
+    });
+  } catch (error) {
+    console.error("Get teacher classes error:", error);
+
+    return res.status(500).json({
+      message: "Failed to retrieve teacher classes.",
+      error: error.message,
+    });
+  }
+};
 
 async function getClassAssessmentRows(teacherId, classId) {
   const [rows] = await db.query(
