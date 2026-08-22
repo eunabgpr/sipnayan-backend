@@ -68,11 +68,18 @@ function validateSubjectAndTopic(subject, topic) {
 
 async function teacherOwnsClass(teacherId, classId) {
   const [classes] = await db.query(
-    `SELECT class_id
-     FROM classes
-     WHERE class_id = ?
-       AND teacher_id = ?`,
-    [classId, teacherId]
+    `SELECT c.class_id
+     FROM classes c
+     INNER JOIN users teacher
+       ON teacher.user_id = ?
+      AND teacher.role = 'Teacher'
+      AND teacher.status = 'Active'
+     WHERE c.class_id = ?
+       AND (
+         c.teacher_id = ?
+         OR teacher.class_id = c.class_id
+       )`,
+    [teacherId, classId, teacherId]
   );
 
   return classes.length > 0;
