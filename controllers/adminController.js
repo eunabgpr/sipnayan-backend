@@ -158,8 +158,14 @@ exports.createUser = async (req, res) => {
     });
   }
 
+  let connection;
+
   try {
-    const [existing] = await db.query(
+    connection = await db.getConnection();
+
+    await connection.beginTransaction();
+
+    const [existing] = await connection.query(
       `
       SELECT user_id
       FROM users
@@ -170,9 +176,32 @@ exports.createUser = async (req, res) => {
     );
 
     if (existing.length > 0) {
+      await connection.rollback();
+
       return res.status(409).json({
-        message: "Student number already exists.",
+        message:
+          "Student / employee number already exists.",
       });
+    }
+
+    if (class_id) {
+      const [classes] = await connection.query(
+        `
+        SELECT class_id
+        FROM classes
+        WHERE class_id = ?
+        LIMIT 1
+        `,
+        [class_id]
+      );
+
+      if (classes.length === 0) {
+        await connection.rollback();
+
+        return res.status(400).json({
+          message: "Selected class does not exist.",
+        });
+      }
     }
 
     const hashedPassword = await bcrypt.hash(
@@ -180,7 +209,7 @@ exports.createUser = async (req, res) => {
       10
     );
 
-    const [result] = await db.query(
+    const [result] = await connection.query(
       `
       INSERT INTO users (
         student_number,
@@ -201,16 +230,52 @@ exports.createUser = async (req, res) => {
       ]
     );
 
+    const userId = result.insertId;
+
+    // If this is a teacher and a class was selected,
+    // synchronize classes.teacher_id.
+    if (role === "Teacher" && class_id) {
+      // Remove teacher from any previous class just in case.
+      await connection.query(
+        `
+        UPDATE classes
+        SET teacher_id = NULL
+        WHERE teacher_id = ?
+        `,
+        [userId]
+      );
+
+      // Assign teacher to selected class.
+      await connection.query(
+        `
+        UPDATE classes
+        SET teacher_id = ?
+        WHERE class_id = ?
+        `,
+        [userId, class_id]
+      );
+    }
+
+    await connection.commit();
+
     return res.status(201).json({
       message: `${role} created successfully.`,
-      user_id: result.insertId,
+      user_id: userId,
     });
   } catch (error) {
+    if (connection) {
+      await connection.rollback();
+    }
+
     console.error("Create user error:", error);
 
     return res.status(500).json({
       message: "Failed to create user.",
     });
+  } finally {
+    if (connection) {
+      connection.release();
+    }
   }
 };
 
@@ -229,6 +294,18 @@ exports.updateUser = async (req, res) => {
     status,
   } = req.body;
 
+  if (
+    !student_number ||
+    !full_name ||
+    !role ||
+    !status
+  ) {
+    return res.status(400).json({
+      message:
+        "Student number, full name, role, and status are required.",
+    });
+  }
+
   if (!["Student", "Teacher"].includes(role)) {
     return res.status(400).json({
       message: "Role must be Student or Teacher.",
@@ -241,24 +318,92 @@ exports.updateUser = async (req, res) => {
     });
   }
 
+  let connection;
+
   try {
-    const [users] = await db.query(
+    connection = await db.getConnection();
+
+    await connection.beginTransaction();
+
+    const [users] = await connection.query(
       `
-      SELECT user_id
+      SELECT
+        user_id,
+        role,
+        class_id
       FROM users
       WHERE user_id = ?
       AND role IN ('Student', 'Teacher')
+      LIMIT 1
       `,
       [userId]
     );
 
     if (users.length === 0) {
+      await connection.rollback();
+
       return res.status(404).json({
         message: "User not found.",
       });
     }
 
-    await db.query(
+    const previousUser = users[0];
+
+    // Check duplicate number.
+    const [duplicate] = await connection.query(
+      `
+      SELECT user_id
+      FROM users
+      WHERE student_number = ?
+      AND user_id <> ?
+      LIMIT 1
+      `,
+      [student_number, userId]
+    );
+
+    if (duplicate.length > 0) {
+      await connection.rollback();
+
+      return res.status(409).json({
+        message:
+          "Student / employee number already exists.",
+      });
+    }
+
+    if (class_id) {
+      const [classes] = await connection.query(
+        `
+        SELECT class_id
+        FROM classes
+        WHERE class_id = ?
+        LIMIT 1
+        `,
+        [class_id]
+      );
+
+      if (classes.length === 0) {
+        await connection.rollback();
+
+        return res.status(400).json({
+          message: "Selected class does not exist.",
+        });
+      }
+    }
+
+    // If the old role was Teacher,
+    // remove old classes.teacher_id assignment.
+    if (previousUser.role === "Teacher") {
+      await connection.query(
+        `
+        UPDATE classes
+        SET teacher_id = NULL
+        WHERE teacher_id = ?
+        `,
+        [userId]
+      );
+    }
+
+    await connection.query(
       `
       UPDATE users
       SET
@@ -279,15 +424,38 @@ exports.updateUser = async (req, res) => {
       ]
     );
 
+    // If the updated role is Teacher and has a class,
+    // assign that teacher to the class.
+    if (role === "Teacher" && class_id) {
+      await connection.query(
+        `
+        UPDATE classes
+        SET teacher_id = ?
+        WHERE class_id = ?
+        `,
+        [userId, class_id]
+      );
+    }
+
+    await connection.commit();
+
     return res.json({
       message: "User updated successfully.",
     });
   } catch (error) {
+    if (connection) {
+      await connection.rollback();
+    }
+
     console.error("Update user error:", error);
 
     return res.status(500).json({
       message: "Failed to update user.",
     });
+  } finally {
+    if (connection) {
+      connection.release();
+    }
   }
 };
 
