@@ -2,11 +2,12 @@ const express = require("express");
 
 const router = express.Router();
 
-const verifyToken = require("../middleware/auth");
+const { verifyToken } = require("../middleware/auth");
 const requireAdmin = require("../middleware/requireAdmin");
 
 const {
   getAdminDashboard,
+
   getUsers,
   getUserById,
   createUser,
@@ -25,13 +26,20 @@ const {
   deleteClass,
 } = require("../controllers/adminController");
 
-// Admin dashboard
+// =============================
+// ADMIN DASHBOARD
+// =============================
+
 router.get(
   "/dashboard",
   verifyToken,
   requireAdmin,
   getAdminDashboard
 );
+
+// =============================
+// USER MANAGEMENT
+// =============================
 
 // Get all students and teachers
 router.get(
@@ -117,7 +125,7 @@ router.put(
   updateClass
 );
 
-// Assign teacher
+// Assign teacher to class
 router.put(
   "/classes/:classId/teacher",
   verifyToken,
@@ -125,7 +133,7 @@ router.put(
   assignTeacherToClass
 );
 
-// Remove teacher
+// Remove teacher from class
 router.delete(
   "/classes/:classId/teacher",
   verifyToken,
@@ -133,7 +141,7 @@ router.delete(
   removeTeacherFromClass
 );
 
-// Assign / move student to class
+// Assign or move student to class
 router.put(
   "/classes/:classId/students/:studentId",
   verifyToken,
