@@ -19,6 +19,12 @@ exports.login = async (req, res) => {
 
     const user = rows[0];
 
+    if (user.status !== "Active") {
+  return res.status(403).json({
+    message: "This account is inactive.",
+  });
+}
+
     const isMatch = await bcrypt.compare(password, user.password);
 
     if (!isMatch) {
