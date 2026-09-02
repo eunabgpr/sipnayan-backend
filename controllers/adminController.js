@@ -51,6 +51,49 @@ exports.getAdminDashboard = async (req, res) => {
   }
 };
 
+// =============================
+// ADMIN PROFILE
+// =============================
+exports.getAdminProfile = async (req, res) => {
+  try {
+    const userId = req.user.user_id;
+
+    const [users] = await db.query(
+      `
+      SELECT
+        user_id,
+        student_number,
+        full_name,
+        role,
+        status,
+        last_login,
+        created_at
+      FROM users
+      WHERE user_id = ?
+      AND role = 'Admin'
+      LIMIT 1
+      `,
+      [userId]
+    );
+
+    if (users.length === 0) {
+      return res.status(404).json({
+        message: "Admin profile not found.",
+      });
+    }
+
+    return res.status(200).json(users[0]);
+  } catch (error) {
+    console.error(
+      "Admin profile error:",
+      error
+    );
+
+    return res.status(500).json({
+      message: "Failed to load admin profile.",
+    });
+  }
+};
 
 // =============================
 // GET ALL USERS
