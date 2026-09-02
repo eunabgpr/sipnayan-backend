@@ -378,3 +378,755 @@ exports.deleteUser = async (req, res) => {
     });
   }
 };
+
+// =====================================================
+// GET ALL CLASSES
+// =====================================================
+exports.getClasses = async (req, res) => {
+  try {
+    const [classes] = await db.query(`
+      SELECT
+        c.class_id,
+        c.grade_level,
+        c.section,
+        c.school_year,
+        c.teacher_id,
+        c.created_at,
+
+        t.full_name AS teacher_name,
+
+        COUNT(s.user_id) AS student_count
+
+      FROM classes c
+
+      LEFT JOIN users t
+        ON c.teacher_id = t.user_id
+        AND t.role = 'Teacher'
+
+      LEFT JOIN users s
+        ON s.class_id = c.class_id
+        AND s.role = 'Student'
+
+      GROUP BY
+        c.class_id,
+        c.grade_level,
+        c.section,
+        c.school_year,
+        c.teacher_id,
+        c.created_at,
+        t.full_name
+
+      ORDER BY
+        c.school_year DESC,
+        c.grade_level ASC,
+        c.section ASC
+    `);
+
+    return res.json(classes);
+  } catch (error) {
+    console.error("Get classes error:", error);
+
+    return res.status(500).json({
+      message: "Failed to retrieve classes.",
+    });
+  }
+};
+
+
+// =====================================================
+// GET ONE CLASS
+// =====================================================
+exports.getClassById = async (req, res) => {
+  const { classId } = req.params;
+
+  try {
+    const [classes] = await db.query(
+      `
+      SELECT
+        c.class_id,
+        c.grade_level,
+        c.section,
+        c.school_year,
+        c.teacher_id,
+        c.created_at,
+        t.full_name AS teacher_name
+
+      FROM classes c
+
+      LEFT JOIN users t
+        ON c.teacher_id = t.user_id
+
+      WHERE c.class_id = ?
+
+      LIMIT 1
+      `,
+      [classId]
+    );
+
+    if (classes.length === 0) {
+      return res.status(404).json({
+        message: "Class not found.",
+      });
+    }
+
+    const [students] = await db.query(
+      `
+      SELECT
+        user_id,
+        student_number,
+        full_name,
+        status
+
+      FROM users
+
+      WHERE
+        class_id = ?
+        AND role = 'Student'
+
+      ORDER BY full_name ASC
+      `,
+      [classId]
+    );
+
+    return res.json({
+      ...classes[0],
+      students,
+    });
+  } catch (error) {
+    console.error("Get class error:", error);
+
+    return res.status(500).json({
+      message: "Failed to retrieve class.",
+    });
+  }
+};
+
+
+// =====================================================
+// CREATE CLASS
+// =====================================================
+exports.createClass = async (req, res) => {
+  const {
+    grade_level,
+    section,
+    school_year,
+    teacher_id,
+  } = req.body;
+
+  if (
+    !grade_level ||
+    !section ||
+    !school_year
+  ) {
+    return res.status(400).json({
+      message:
+        "Grade level, section, and school year are required.",
+    });
+  }
+
+  let connection;
+
+  try {
+    connection = await db.getConnection();
+
+    await connection.beginTransaction();
+
+    const [existing] = await connection.query(
+      `
+      SELECT class_id
+      FROM classes
+      WHERE
+        grade_level = ?
+        AND section = ?
+        AND school_year = ?
+      LIMIT 1
+      `,
+      [
+        grade_level,
+        section,
+        school_year,
+      ]
+    );
+
+    if (existing.length > 0) {
+      await connection.rollback();
+
+      return res.status(409).json({
+        message:
+          "This class already exists for that school year.",
+      });
+    }
+
+    let teacherId = null;
+
+    if (teacher_id) {
+      const [teachers] = await connection.query(
+        `
+        SELECT user_id
+        FROM users
+        WHERE
+          user_id = ?
+          AND role = 'Teacher'
+          AND status = 'Active'
+        LIMIT 1
+        `,
+        [teacher_id]
+      );
+
+      if (teachers.length === 0) {
+        await connection.rollback();
+
+        return res.status(400).json({
+          message:
+            "Selected teacher does not exist or is inactive.",
+        });
+      }
+
+      teacherId = teacher_id;
+    }
+
+    const [result] = await connection.query(
+      `
+      INSERT INTO classes (
+        grade_level,
+        section,
+        school_year,
+        teacher_id
+      )
+      VALUES (?, ?, ?, ?)
+      `,
+      [
+        grade_level,
+        section,
+        school_year,
+        teacherId,
+      ]
+    );
+
+    const classId = result.insertId;
+
+    if (teacherId) {
+      // Remove teacher from any previous class assignment.
+      await connection.query(
+        `
+        UPDATE classes
+        SET teacher_id = NULL
+        WHERE
+          teacher_id = ?
+          AND class_id <> ?
+        `,
+        [teacherId, classId]
+      );
+
+      await connection.query(
+        `
+        UPDATE users
+        SET class_id = ?
+        WHERE
+          user_id = ?
+          AND role = 'Teacher'
+        `,
+        [classId, teacherId]
+      );
+    }
+
+    await connection.commit();
+
+    return res.status(201).json({
+      message: "Class created successfully.",
+      class_id: classId,
+    });
+  } catch (error) {
+    if (connection) {
+      await connection.rollback();
+    }
+
+    console.error("Create class error:", error);
+
+    return res.status(500).json({
+      message: "Failed to create class.",
+    });
+  } finally {
+    if (connection) {
+      connection.release();
+    }
+  }
+};
+
+
+// =====================================================
+// UPDATE CLASS
+// =====================================================
+exports.updateClass = async (req, res) => {
+  const { classId } = req.params;
+
+  const {
+    grade_level,
+    section,
+    school_year,
+  } = req.body;
+
+  if (
+    !grade_level ||
+    !section ||
+    !school_year
+  ) {
+    return res.status(400).json({
+      message:
+        "Grade level, section, and school year are required.",
+    });
+  }
+
+  try {
+    const [result] = await db.query(
+      `
+      UPDATE classes
+
+      SET
+        grade_level = ?,
+        section = ?,
+        school_year = ?
+
+      WHERE class_id = ?
+      `,
+      [
+        grade_level,
+        section,
+        school_year,
+        classId,
+      ]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        message: "Class not found.",
+      });
+    }
+
+    return res.json({
+      message: "Class updated successfully.",
+    });
+  } catch (error) {
+    console.error("Update class error:", error);
+
+    return res.status(500).json({
+      message: "Failed to update class.",
+    });
+  }
+};
+
+
+// =====================================================
+// ASSIGN TEACHER TO CLASS
+// =====================================================
+exports.assignTeacherToClass = async (req, res) => {
+  const { classId } = req.params;
+  const { teacher_id } = req.body;
+
+  if (!teacher_id) {
+    return res.status(400).json({
+      message: "Teacher ID is required.",
+    });
+  }
+
+  let connection;
+
+  try {
+    connection = await db.getConnection();
+
+    await connection.beginTransaction();
+
+    const [classes] = await connection.query(
+      `
+      SELECT class_id, teacher_id
+      FROM classes
+      WHERE class_id = ?
+      LIMIT 1
+      `,
+      [classId]
+    );
+
+    if (classes.length === 0) {
+      await connection.rollback();
+
+      return res.status(404).json({
+        message: "Class not found.",
+      });
+    }
+
+    const [teachers] = await connection.query(
+      `
+      SELECT user_id
+      FROM users
+      WHERE
+        user_id = ?
+        AND role = 'Teacher'
+        AND status = 'Active'
+      LIMIT 1
+      `,
+      [teacher_id]
+    );
+
+    if (teachers.length === 0) {
+      await connection.rollback();
+
+      return res.status(404).json({
+        message:
+          "Teacher not found or inactive.",
+      });
+    }
+
+    const previousTeacherId =
+      classes[0].teacher_id;
+
+    // Remove this teacher from another class.
+    await connection.query(
+      `
+      UPDATE classes
+      SET teacher_id = NULL
+      WHERE
+        teacher_id = ?
+        AND class_id <> ?
+      `,
+      [teacher_id, classId]
+    );
+
+    // Remove previous teacher's class_id.
+    if (
+      previousTeacherId &&
+      previousTeacherId != teacher_id
+    ) {
+      await connection.query(
+        `
+        UPDATE users
+        SET class_id = NULL
+        WHERE user_id = ?
+        `,
+        [previousTeacherId]
+      );
+    }
+
+    // Assign new teacher.
+    await connection.query(
+      `
+      UPDATE classes
+      SET teacher_id = ?
+      WHERE class_id = ?
+      `,
+      [teacher_id, classId]
+    );
+
+    await connection.query(
+      `
+      UPDATE users
+      SET class_id = ?
+      WHERE user_id = ?
+      `,
+      [classId, teacher_id]
+    );
+
+    await connection.commit();
+
+    return res.json({
+      message:
+        "Teacher assigned to class successfully.",
+    });
+  } catch (error) {
+    if (connection) {
+      await connection.rollback();
+    }
+
+    console.error(
+      "Assign teacher error:",
+      error
+    );
+
+    return res.status(500).json({
+      message:
+        "Failed to assign teacher to class.",
+    });
+  } finally {
+    if (connection) {
+      connection.release();
+    }
+  }
+};
+
+
+// =====================================================
+// REMOVE TEACHER FROM CLASS
+// =====================================================
+exports.removeTeacherFromClass = async (
+  req,
+  res
+) => {
+  const { classId } = req.params;
+
+  let connection;
+
+  try {
+    connection = await db.getConnection();
+
+    await connection.beginTransaction();
+
+    const [classes] = await connection.query(
+      `
+      SELECT teacher_id
+      FROM classes
+      WHERE class_id = ?
+      LIMIT 1
+      `,
+      [classId]
+    );
+
+    if (classes.length === 0) {
+      await connection.rollback();
+
+      return res.status(404).json({
+        message: "Class not found.",
+      });
+    }
+
+    const teacherId =
+      classes[0].teacher_id;
+
+    await connection.query(
+      `
+      UPDATE classes
+      SET teacher_id = NULL
+      WHERE class_id = ?
+      `,
+      [classId]
+    );
+
+    if (teacherId) {
+      await connection.query(
+        `
+        UPDATE users
+        SET class_id = NULL
+        WHERE
+          user_id = ?
+          AND role = 'Teacher'
+        `,
+        [teacherId]
+      );
+    }
+
+    await connection.commit();
+
+    return res.json({
+      message:
+        "Teacher removed from class successfully.",
+    });
+  } catch (error) {
+    if (connection) {
+      await connection.rollback();
+    }
+
+    console.error(
+      "Remove teacher error:",
+      error
+    );
+
+    return res.status(500).json({
+      message:
+        "Failed to remove teacher from class.",
+    });
+  } finally {
+    if (connection) {
+      connection.release();
+    }
+  }
+};
+
+
+// =====================================================
+// ASSIGN STUDENT TO CLASS
+// =====================================================
+exports.assignStudentToClass = async (req, res) => {
+  const { classId, studentId } = req.params;
+
+  try {
+    const [classes] = await db.query(
+      `
+      SELECT class_id
+      FROM classes
+      WHERE class_id = ?
+      LIMIT 1
+      `,
+      [classId]
+    );
+
+    if (classes.length === 0) {
+      return res.status(404).json({
+        message: "Class not found.",
+      });
+    }
+
+    const [students] = await db.query(
+      `
+      SELECT user_id
+      FROM users
+      WHERE
+        user_id = ?
+        AND role = 'Student'
+        AND status = 'Active'
+      LIMIT 1
+      `,
+      [studentId]
+    );
+
+    if (students.length === 0) {
+      return res.status(404).json({
+        message:
+          "Student not found or inactive.",
+      });
+    }
+
+    await db.query(
+      `
+      UPDATE users
+      SET class_id = ?
+      WHERE user_id = ?
+      `,
+      [classId, studentId]
+    );
+
+    return res.json({
+      message:
+        "Student assigned to class successfully.",
+    });
+  } catch (error) {
+    console.error(
+      "Assign student error:",
+      error
+    );
+
+    return res.status(500).json({
+      message:
+        "Failed to assign student to class.",
+    });
+  }
+};
+
+
+// =====================================================
+// REMOVE STUDENT FROM CLASS
+// =====================================================
+exports.removeStudentFromClass = async (
+  req,
+  res
+) => {
+  const { classId, studentId } = req.params;
+
+  try {
+    const [result] = await db.query(
+      `
+      UPDATE users
+
+      SET class_id = NULL
+
+      WHERE
+        user_id = ?
+        AND class_id = ?
+        AND role = 'Student'
+      `,
+      [studentId, classId]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        message:
+          "Student is not assigned to this class.",
+      });
+    }
+
+    return res.json({
+      message:
+        "Student removed from class successfully.",
+    });
+  } catch (error) {
+    console.error(
+      "Remove student error:",
+      error
+    );
+
+    return res.status(500).json({
+      message:
+        "Failed to remove student from class.",
+    });
+  }
+};
+
+
+// =====================================================
+// DELETE CLASS
+// =====================================================
+exports.deleteClass = async (req, res) => {
+  const { classId } = req.params;
+
+  let connection;
+
+  try {
+    connection = await db.getConnection();
+
+    await connection.beginTransaction();
+
+    const [classes] = await connection.query(
+      `
+      SELECT class_id
+      FROM classes
+      WHERE class_id = ?
+      LIMIT 1
+      `,
+      [classId]
+    );
+
+    if (classes.length === 0) {
+      await connection.rollback();
+
+      return res.status(404).json({
+        message: "Class not found.",
+      });
+    }
+
+    // Unassign students and teacher first.
+    await connection.query(
+      `
+      UPDATE users
+      SET class_id = NULL
+      WHERE class_id = ?
+      `,
+      [classId]
+    );
+
+    await connection.query(
+      `
+      DELETE FROM classes
+      WHERE class_id = ?
+      `,
+      [classId]
+    );
+
+    await connection.commit();
+
+    return res.json({
+      message: "Class deleted successfully.",
+    });
+  } catch (error) {
+    if (connection) {
+      await connection.rollback();
+    }
+
+    console.error("Delete class error:", error);
+
+    return res.status(500).json({
+      message:
+        "Failed to delete class. The class may still have related records.",
+    });
+  } finally {
+    if (connection) {
+      connection.release();
+    }
+  }
+};
