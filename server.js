@@ -4,6 +4,8 @@ const express = require("express");
 const cors = require("cors");
 const multer = require("multer");
 
+const adminRoutes = require("./routes/adminRoutes");
+
 const db = require("./config/database");
 const { uploadsRoot } = require("./config/reviewerUpload");
 
@@ -24,6 +26,7 @@ app.use(express.json());
 app.use("/uploads", express.static(uploadsRoot));
 
 app.use("/api/auth", authRoutes);
+app.use("/api/admin", adminRoutes);
 app.use("/api/practice", practiceRoutes);
 app.use("/api/practice-questions", practiceQuestionRoutes);
 app.use("/api/teacher", teacherRoutes);
