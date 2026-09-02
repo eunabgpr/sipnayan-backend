@@ -7,6 +7,7 @@ const requireAdmin = require("../middleware/requireAdmin");
 
 const {
   getAdminDashboard,
+  getAdminProfile,
 
   getUsers,
   getUserById,
@@ -87,6 +88,13 @@ router.delete(
   verifyToken,
   requireAdmin,
   deleteUser
+);
+
+router.get(
+  "/profile",
+  verifyToken,
+  requireAdmin,
+  getAdminProfile
 );
 
 // =============================
