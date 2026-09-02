@@ -39,6 +39,13 @@ app.get("/", (req, res) => {
   res.send("Sipnayan API Running 🚀");
 });
 
+app.get("/healthz", (req, res) => {
+  res.status(200).json({
+    message: "Sipnayan backend is alive.",
+  });
+});
+
+
 app.get("/health", async (req, res) => {
   try {
     const [rows] = await db.query("SELECT 1 AS status");
