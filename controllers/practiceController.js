@@ -904,21 +904,6 @@ exports.submitPractice = async (req, res) => {
       VALUES (
         ?,
         FLOOR(? / 100) + 1,
-
-      await connection.query(
-        `INSERT IGNORE INTO student_badges (
-          student_id,
-          badge_id
-        )
-        SELECT
-          ?,
-          b.badge_id
-        FROM badges b
-        INNER JOIN student_progress sp
-          ON sp.student_id = ?
-        WHERE sp.total_exp >= b.exp_required`,
-        [studentId, studentId],
-      );
         ?,
         1
       )
@@ -939,6 +924,21 @@ exports.submitPractice = async (req, res) => {
         xpEarned,
         xpEarned,
       ]
+    );
+
+    await connection.query(
+      `INSERT IGNORE INTO student_badges (
+        student_id,
+        badge_id
+      )
+      SELECT
+        ?,
+        b.badge_id
+      FROM badges b
+      INNER JOIN student_progress sp
+        ON sp.student_id = ?
+      WHERE sp.total_exp >= b.exp_required`,
+      [studentId, studentId],
     );
 
     await connection.commit();
