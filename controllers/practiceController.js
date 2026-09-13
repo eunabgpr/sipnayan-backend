@@ -904,6 +904,21 @@ exports.submitPractice = async (req, res) => {
       VALUES (
         ?,
         FLOOR(? / 100) + 1,
+
+      await connection.query(
+        `INSERT IGNORE INTO student_badges (
+          student_id,
+          badge_id
+        )
+        SELECT
+          ?,
+          b.badge_id
+        FROM badges b
+        INNER JOIN student_progress sp
+          ON sp.student_id = ?
+        WHERE sp.total_exp >= b.exp_required`,
+        [studentId, studentId],
+      );
         ?,
         1
       )
@@ -1309,6 +1324,20 @@ exports.getLeaderboard = async (req, res) => {
           u.class_id,
           COALESCE(sp.total_exp, 0) AS total_exp,
           COALESCE(sp.current_level, 1) AS current_level,
+          (
+            SELECT JSON_ARRAYAGG(
+              JSON_OBJECT(
+                'badge_id', b.badge_id,
+                'badge_name', b.badge_name,
+                'description', b.description,
+                'badge_icon', b.badge_icon,
+                'earned_at', sb.earned_at
+              )
+            )
+            FROM student_badges sb
+            INNER JOIN badges b ON b.badge_id = sb.badge_id
+            WHERE sb.student_id = u.user_id
+          ) AS badges,
           ROW_NUMBER() OVER (
             ORDER BY
               COALESCE(sp.total_exp, 0) DESC,
@@ -1328,6 +1357,7 @@ exports.getLeaderboard = async (req, res) => {
         class_id,
         total_exp,
         current_level,
+        badges,
         student_rank
       FROM ranked_students
       WHERE student_rank <= 10
@@ -1336,21 +1366,34 @@ exports.getLeaderboard = async (req, res) => {
       [studentId]
     );
 
-    const formattedRows = rows.map((row) => ({
-      rank: Number(row.student_rank),
-      user_id: Number(row.user_id),
-      student_number: row.student_number,
-      full_name: row.full_name,
-      class_id:
-        row.class_id === null
-          ? null
-          : Number(row.class_id),
-      total_exp: Number(row.total_exp) || 0,
-      current_level:
-        Number(row.current_level) || 1,
-      is_current_user:
-        Number(row.user_id) === studentId,
-    }));
+    const formattedRows = rows.map((row) => {
+      let badges = row.badges;
+
+      if (typeof badges === "string") {
+        try {
+          badges = JSON.parse(badges);
+        } catch (_) {
+          badges = [];
+        }
+      }
+
+      return {
+        rank: Number(row.student_rank),
+        user_id: Number(row.user_id),
+        student_number: row.student_number,
+        full_name: row.full_name,
+        class_id:
+          row.class_id === null
+            ? null
+            : Number(row.class_id),
+        total_exp: Number(row.total_exp) || 0,
+        current_level:
+          Number(row.current_level) || 1,
+        badges: Array.isArray(badges) ? badges : [],
+        is_current_user:
+          Number(row.user_id) === studentId,
+      };
+    });
 
     const leaderboard = formattedRows.filter(
       (student) => student.rank <= 10
