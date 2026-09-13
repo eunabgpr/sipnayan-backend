@@ -33,7 +33,7 @@ app.use(
 );
 
 app.get("/", (req, res) => {
-  res.send("Sipnayan API Running 🚀");
+  res.send("XNLS API Running 🚀");
 });
 
 const PORT = process.env.PORT || 3000;

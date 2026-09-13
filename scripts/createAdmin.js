@@ -5,7 +5,7 @@ const db = require("../config/database");
 
 async function createAdmin() {
   const studentNumber = "ADMIN001";
-  const fullName = "Sipnayan Administrator";
+  const fullName = "XNLS Administrator";
   const plainPassword = "Admin123!";
 
   try {

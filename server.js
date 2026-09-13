@@ -36,12 +36,12 @@ app.use("/api/reviewers", reviewerRoutes);
 app.use("/api/assignments", assignmentRoutes);
 
 app.get("/", (req, res) => {
-  res.send("Sipnayan API Running 🚀");
+  res.send("XNLS API Running 🚀");
 });
 
 app.get("/healthz", (req, res) => {
   res.status(200).json({
-    message: "Sipnayan backend is alive.",
+    message: "XNLS backend is alive.",
   });
 });
 
