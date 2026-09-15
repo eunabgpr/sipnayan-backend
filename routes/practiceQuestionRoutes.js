@@ -9,6 +9,7 @@ const {
   verifyToken,
   requireTeacher,
 } = require("../middleware/auth");
+const requireTeacherClassAccess = require("../middleware/requireTeacherClassAccess");
 
 console.log({
   verifyToken: typeof verifyToken,
@@ -33,6 +34,7 @@ router.post(
   "/",
   verifyToken,
   requireTeacher,
+  requireTeacherClassAccess(),
   practiceQuestionController.createQuestion
 );
 
@@ -40,6 +42,7 @@ router.put(
   "/:id",
   verifyToken,
   requireTeacher,
+  requireTeacherClassAccess(),
   practiceQuestionController.updateQuestion
 );
 

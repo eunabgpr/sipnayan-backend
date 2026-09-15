@@ -5,6 +5,7 @@ const {
   verifyToken,
   requireTeacher,
 } = require("../middleware/auth");
+const requireTeacherClassAccess = require("../middleware/requireTeacherClassAccess");
 const {
   reviewerImageUpload,
 } = require("../config/reviewerUpload");
@@ -27,6 +28,7 @@ router.post(
   "/",
   verifyToken,
   requireTeacher,
+  requireTeacherClassAccess(),
   reviewerController.createReviewer
 );
 
@@ -34,6 +36,7 @@ router.put(
   "/:id",
   verifyToken,
   requireTeacher,
+  requireTeacherClassAccess(),
   reviewerController.updateReviewer
 );
 

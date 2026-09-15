@@ -33,6 +33,29 @@ exports.login = async (req, res) => {
       });
     }
 
+    let classes = [];
+
+    if (user.role === "Teacher") {
+      const [classRows] = await db.query(
+        `SELECT c.class_id, c.grade_level, c.section, c.school_year
+         FROM teacher_classes tc
+         INNER JOIN classes c ON c.class_id = tc.class_id
+         WHERE tc.teacher_id = ?
+         ORDER BY c.school_year DESC, c.grade_level ASC, c.section ASC`,
+        [user.user_id]
+      );
+
+      classes = classRows.map((row) => ({
+        class_id: Number(row.class_id),
+        class_name: `${row.grade_level}${
+          row.section ? ` - ${row.section}` : ""
+        }`,
+        grade_level: row.grade_level,
+        section: row.section,
+        school_year: row.school_year,
+      }));
+    }
+
     // 👇 THIS IS WHERE THE TOKEN IS CREATED
     const token = jwt.sign(
       {
@@ -55,6 +78,7 @@ exports.login = async (req, res) => {
         full_name: user.full_name,
         role: user.role,
         class_id: user.class_id,
+        classes,
       },
     });
   } catch (error) {

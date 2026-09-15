@@ -5,6 +5,7 @@ const router = express.Router();
 const {
   verifyToken,
 } = require("../middleware/auth");
+const requireTeacherClassAccess = require("../middleware/requireTeacherClassAccess");
 
 const {
   getTeacherQuizzes,
@@ -68,18 +69,21 @@ router.delete(
 router.get(
   "/quizzes",
   verifyToken,
+  requireTeacherClassAccess(),
   getTeacherQuizzes
 );
 
 router.post(
   "/quizzes",
   verifyToken,
+  requireTeacherClassAccess(),
   createTeacherQuiz
 );
 
 router.put(
   "/quizzes/:quizId",
   verifyToken,
+  requireTeacherClassAccess(),
   updateTeacherQuiz
 );
 

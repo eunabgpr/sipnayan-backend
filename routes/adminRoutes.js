@@ -25,6 +25,9 @@ const {
   assignStudentToClass,
   removeStudentFromClass,
   deleteClass,
+
+  getTeacherClassesAdmin,
+  updateTeacherClassesAdmin,
 } = require("../controllers/adminController");
 
 // =============================
@@ -95,6 +98,26 @@ router.get(
   verifyToken,
   requireAdmin,
   getAdminProfile
+);
+
+// =============================
+// TEACHER CLASS ASSIGNMENTS (many-to-many)
+// =============================
+
+// View classes assigned to a teacher
+router.get(
+  "/teachers/:teacherId/classes",
+  verifyToken,
+  requireAdmin,
+  getTeacherClassesAdmin
+);
+
+// Replace a teacher's class assignments
+router.put(
+  "/teachers/:teacherId/classes",
+  verifyToken,
+  requireAdmin,
+  updateTeacherClassesAdmin
 );
 
 // =============================

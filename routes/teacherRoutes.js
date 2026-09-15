@@ -6,6 +6,7 @@ const {
   verifyToken,
   requireTeacher,
 } = require("../middleware/auth");
+const requireTeacherClassAccess = require("../middleware/requireTeacherClassAccess");
 
 const {
   getTeacherClasses,
@@ -18,11 +19,16 @@ const {
 router.use(verifyToken, requireTeacher);
 
 router.get("/classes", getTeacherClasses);
-router.get("/dashboard", getTeacherDashboard);
-router.get("/students", getTeacherStudents);
-router.get("/assessments", getStudentAssessments);
+router.get("/dashboard", requireTeacherClassAccess(), getTeacherDashboard);
+router.get("/students", requireTeacherClassAccess(), getTeacherStudents);
+router.get(
+  "/assessments",
+  requireTeacherClassAccess(),
+  getStudentAssessments
+);
 router.get(
   "/students/:studentId/assessment",
+  requireTeacherClassAccess(),
   getStudentAssessmentDetails
 );
 

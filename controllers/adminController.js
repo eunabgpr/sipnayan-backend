@@ -1,5 +1,10 @@
 const bcrypt = require("bcrypt");
 const db = require("../config/database");
+const {
+  MAX_CLASSES_PER_TEACHER,
+  getTeacherClassIds,
+  setTeacherClasses,
+} = require("../services/teacherClassService");
 
 // =============================
 // ADMIN DASHBOARD
@@ -449,6 +454,26 @@ exports.updateUser = async (req, res) => {
 
     // A selected class is an additional assignment for teachers.
     if (role === "Teacher" && class_id) {
+      const [existingAssignments] = await connection.query(
+        `SELECT class_id FROM teacher_classes WHERE teacher_id = ?`,
+        [userId]
+      );
+
+      const alreadyAssigned = existingAssignments.some(
+        (row) => Number(row.class_id) === Number(class_id)
+      );
+
+      if (
+        !alreadyAssigned &&
+        existingAssignments.length >= MAX_CLASSES_PER_TEACHER
+      ) {
+        await connection.rollback();
+
+        return res.status(400).json({
+          message: `A teacher can be assigned to at most ${MAX_CLASSES_PER_TEACHER} classes.`,
+        });
+      }
+
       await connection.query(
         `INSERT IGNORE INTO teacher_classes (teacher_id, class_id)
          VALUES (?, ?)`,
@@ -618,7 +643,32 @@ exports.getClasses = async (req, res) => {
         c.section ASC
     `);
 
-    return res.json(classes);
+    const [teacherLinks] = await db.query(`
+      SELECT
+        tc.class_id,
+        u.user_id AS teacher_id,
+        u.full_name AS teacher_name
+      FROM teacher_classes tc
+      INNER JOIN users u ON u.user_id = tc.teacher_id
+      ORDER BY u.full_name ASC
+    `);
+
+    const teachersByClass = new Map();
+    for (const link of teacherLinks) {
+      const list = teachersByClass.get(link.class_id) || [];
+      list.push({
+        teacher_id: link.teacher_id,
+        teacher_name: link.teacher_name,
+      });
+      teachersByClass.set(link.class_id, list);
+    }
+
+    return res.json(
+      classes.map((classItem) => ({
+        ...classItem,
+        teachers: teachersByClass.get(classItem.class_id) || [],
+      }))
+    );
   } catch (error) {
     console.error("Get classes error:", error);
 
@@ -684,8 +734,22 @@ exports.getClassById = async (req, res) => {
       [classId]
     );
 
+    const [teachers] = await db.query(
+      `
+      SELECT
+        u.user_id AS teacher_id,
+        u.full_name AS teacher_name
+      FROM teacher_classes tc
+      INNER JOIN users u ON u.user_id = tc.teacher_id
+      WHERE tc.class_id = ?
+      ORDER BY u.full_name ASC
+      `,
+      [classId]
+    );
+
     return res.json({
       ...classes[0],
+      teachers,
       students,
     });
   } catch (error) {
@@ -975,6 +1039,26 @@ exports.assignTeacherToClass = async (req, res) => {
     const previousTeacherId =
       classes[0].teacher_id;
 
+    const [existingAssignments] = await connection.query(
+      `SELECT class_id FROM teacher_classes WHERE teacher_id = ?`,
+      [teacher_id]
+    );
+
+    const alreadyAssignedToThisClass = existingAssignments.some(
+      (row) => Number(row.class_id) === Number(classId)
+    );
+
+    if (
+      !alreadyAssignedToThisClass &&
+      existingAssignments.length >= MAX_CLASSES_PER_TEACHER
+    ) {
+      await connection.rollback();
+
+      return res.status(400).json({
+        message: `A teacher can be assigned to at most ${MAX_CLASSES_PER_TEACHER} classes.`,
+      });
+    }
+
     // Preserve all existing assignments and add this class assignment.
     // Keep all existing teacher-class assignments. The junction table
     // supports multiple classes while classes.teacher_id remains compatible.
@@ -1098,6 +1182,15 @@ exports.removeTeacherFromClass = async (
       [classId]
     );
 
+    // Remove the many-to-many assignment so the teacher stops seeing
+    // this class immediately (not just the legacy single-owner pointer).
+    await connection.query(
+      `DELETE FROM teacher_classes
+       WHERE class_id = ?
+         AND teacher_id = ?`,
+      [classId, teacherId]
+    );
+
     if (teacherId) {
       await connection.query(
         `
@@ -1106,8 +1199,9 @@ exports.removeTeacherFromClass = async (
         WHERE
           user_id = ?
           AND role = 'Teacher'
+          AND class_id = ?
         `,
-        [teacherId]
+        [teacherId, classId]
       );
     }
 
@@ -1322,6 +1416,123 @@ exports.deleteClass = async (req, res) => {
     return res.status(500).json({
       message:
         "Failed to delete class. The class may still have related records.",
+    });
+  } finally {
+    if (connection) {
+      connection.release();
+    }
+  }
+};
+
+
+// =====================================================
+// GET CLASSES ASSIGNED TO A TEACHER
+// GET /api/admin/teachers/:teacherId/classes
+// =====================================================
+exports.getTeacherClassesAdmin = async (req, res) => {
+  const { teacherId } = req.params;
+
+  try {
+    const [teachers] = await db.query(
+      `SELECT user_id, full_name, status
+       FROM users
+       WHERE user_id = ? AND role = 'Teacher'
+       LIMIT 1`,
+      [teacherId]
+    );
+
+    if (teachers.length === 0) {
+      return res.status(404).json({
+        message: "Teacher not found.",
+      });
+    }
+
+    const [classes] = await db.query(
+      `SELECT
+         c.class_id,
+         c.grade_level,
+         c.section,
+         c.school_year,
+         tc.assigned_at
+       FROM teacher_classes tc
+       INNER JOIN classes c ON c.class_id = tc.class_id
+       WHERE tc.teacher_id = ?
+       ORDER BY c.school_year DESC, c.grade_level ASC, c.section ASC`,
+      [teacherId]
+    );
+
+    return res.json({
+      teacher: teachers[0],
+      max_classes: MAX_CLASSES_PER_TEACHER,
+      classes,
+    });
+  } catch (error) {
+    console.error("Get teacher classes error:", error);
+
+    return res.status(500).json({
+      message: "Failed to retrieve teacher classes.",
+    });
+  }
+};
+
+
+// =====================================================
+// ASSIGN CLASSES TO A TEACHER (replaces the full set)
+// PUT /api/admin/teachers/:teacherId/classes
+// Body: { "class_ids": [1, 2] }
+// =====================================================
+exports.updateTeacherClassesAdmin = async (req, res) => {
+  const { teacherId } = req.params;
+  const { class_ids } = req.body;
+
+  if (!Array.isArray(class_ids)) {
+    return res.status(400).json({
+      message: "class_ids must be an array of class IDs.",
+    });
+  }
+
+  const parsedClassIds = class_ids.map((id) => Number(id));
+
+  if (parsedClassIds.some((id) => !Number.isInteger(id) || id <= 0)) {
+    return res.status(400).json({
+      message: "Every class ID must be a positive integer.",
+    });
+  }
+
+  let connection;
+
+  try {
+    connection = await db.getConnection();
+    await connection.beginTransaction();
+
+    const assignedClassIds = await setTeacherClasses(
+      connection,
+      Number(teacherId),
+      parsedClassIds
+    );
+
+    await connection.commit();
+
+    return res.json({
+      message: "Teacher class assignments updated successfully.",
+      teacher_id: Number(teacherId),
+      class_ids: assignedClassIds,
+    });
+  } catch (error) {
+    if (connection) {
+      await connection.rollback();
+    }
+
+    if (error.status) {
+      return res.status(error.status).json({
+        message: error.message,
+      });
+    }
+
+    console.error("Update teacher classes error:", error);
+
+    return res.status(500).json({
+      message: "Failed to update teacher class assignments.",
     });
   } finally {
     if (connection) {

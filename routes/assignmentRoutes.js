@@ -5,6 +5,7 @@ const {
   verifyToken,
   requireTeacher,
 } = require("../middleware/auth");
+const requireTeacherClassAccess = require("../middleware/requireTeacherClassAccess");
 
 const router = express.Router();
 
@@ -30,12 +31,14 @@ router.post(
   "/teacher",
   verifyToken,
   requireTeacher,
+  requireTeacherClassAccess(),
   assignmentController.createAssignment
 );
 router.put(
   "/teacher/:id",
   verifyToken,
   requireTeacher,
+  requireTeacherClassAccess(),
   assignmentController.updateAssignment
 );
 router.patch(
