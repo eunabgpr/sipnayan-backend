@@ -50,6 +50,9 @@ async function getTeacherContext(req) {
        grade_level,
        section,
        school_year
+     FROM classes c
+     INNER JOIN teacher_classes tc
+       ON tc.class_id = c.class_id
      FROM classes
      INNER JOIN teacher_classes tc
        ON tc.class_id = classes.class_id
