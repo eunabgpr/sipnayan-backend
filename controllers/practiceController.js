@@ -1322,6 +1322,7 @@ exports.getLeaderboard = async (req, res) => {
                 'description', b.description,
                 'required_xp', b.required_value,
                 'icon', b.badge_icon,
+                'color', b.badge_color,
                 'display_order', b.display_order,
                 'earned_at', sb.earned_at
               )

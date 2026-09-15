@@ -47,6 +47,7 @@ async function getStudentBadgeData(executor, studentId) {
        b.description,
       b.required_value AS required_xp,
       b.badge_icon AS icon,
+      b.badge_color AS color,
        b.display_order,
        sb.earned_at
      FROM badges b
@@ -63,6 +64,7 @@ async function getStudentBadgeData(executor, studentId) {
     description: badge.description,
     required_xp: Number(badge.required_xp) || 0,
     icon: badge.icon,
+    color: badge.color,
     display_order: Number(badge.display_order) || 0,
     earned: badge.earned_at !== null,
     earned_at: badge.earned_at,
