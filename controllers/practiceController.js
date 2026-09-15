@@ -1330,6 +1330,7 @@ exports.getLeaderboard = async (req, res) => {
             FROM student_badges sb
             INNER JOIN badges b ON b.badge_id = sb.badge_id
             WHERE sb.student_id = u.user_id
+              AND b.required_value <= COALESCE(sp.total_exp, 0)
           ) AS badges,
           ROW_NUMBER() OVER (
             ORDER BY

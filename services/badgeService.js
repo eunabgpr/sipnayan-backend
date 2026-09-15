@@ -66,8 +66,10 @@ async function getStudentBadgeData(executor, studentId) {
     icon: badge.icon,
     color: badge.color,
     display_order: Number(badge.display_order) || 0,
-    earned: badge.earned_at !== null,
-    earned_at: badge.earned_at,
+    earned: Number(badge.required_xp) <= totalXp,
+    earned_at: Number(badge.required_xp) <= totalXp
+      ? badge.earned_at
+      : null,
   }));
 
   const earnedBadges = badges.filter((badge) => badge.earned);
