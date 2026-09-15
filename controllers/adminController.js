@@ -984,6 +984,8 @@ exports.assignTeacherToClass = async (req, res) => {
       classes[0].teacher_id;
 
     // Preserve all existing assignments and add this class assignment.
+    // Keep all existing teacher-class assignments. The junction table
+    // supports multiple classes while classes.teacher_id remains compatible.
     await connection.query(
       `INSERT IGNORE INTO teacher_classes (teacher_id, class_id)
        VALUES (?, ?)`,
@@ -991,6 +993,7 @@ exports.assignTeacherToClass = async (req, res) => {
     );
 
     // Remove only the previous teacher's assignment for this class.
+    // Remove the previous teacher only from this class's legacy pointer.
     if (
       previousTeacherId &&
       previousTeacherId != teacher_id
@@ -1014,11 +1017,9 @@ exports.assignTeacherToClass = async (req, res) => {
 
     // Assign new teacher.
     await connection.query(
-      `
-      UPDATE classes
-      SET teacher_id = ?
-      WHERE class_id = ?
-      `,
+      `UPDATE classes
+       SET teacher_id = ?
+       WHERE class_id = ?`,
       [teacher_id, classId]
     );
 
