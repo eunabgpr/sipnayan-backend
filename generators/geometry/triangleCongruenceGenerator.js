@@ -1,6 +1,11 @@
 const difficultyConfig = require(
     "../arithmetic/difficultyConfig"
 );
+const {
+    generateAdditionalTriangleQuestion,
+} = require(
+    "./additionalGeometryQuestions"
+);
 
 function randomInt(min, max) {
     return (
@@ -524,6 +529,7 @@ function generateTriangleLabels() {
 
 function generateEasyQuestion() {
   const generators = [
+        () => generateAdditionalTriangleQuestion("Easy"),
     generateSSSQuestion,
     generateSASQuestion,
     generateASAQuestion,
@@ -559,6 +565,7 @@ function generateEasyQuestion() {
 
 function generateMediumQuestion() {
     const generators = [
+        () => generateAdditionalTriangleQuestion("Medium"),
         generateSSSQuestion,
         generateSASQuestion,
         generateASAQuestion,
@@ -579,6 +586,7 @@ function generateMediumQuestion() {
 
 function generateHardQuestion() {
     const generators = [
+        () => generateAdditionalTriangleQuestion("Hard"),
         generateCPCTCUsage,
         generateIsoscelesTriangleAngle,
         generatePerpendicularBisector,

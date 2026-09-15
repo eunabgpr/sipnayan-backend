@@ -4,6 +4,10 @@ function randomInt(min, max) {
   ) + min;
 }
 
+const {
+  generateAdditionalQuadraticFunctionQuestion,
+} = require("./additionalAlgebraQuestions");
+
 function shuffle(items) {
   const shuffled = [...items];
 
@@ -38,6 +42,7 @@ const DIFFICULTY_CONFIG = {
       "axis",
       "opening",
       "translation",
+      "additional",
     ],
   },
 
@@ -52,6 +57,7 @@ const DIFFICULTY_CONFIG = {
       "translation",
       "minimumMaximum",
       "evaluate",
+      "additional",
     ],
   },
 
@@ -68,6 +74,7 @@ const DIFFICULTY_CONFIG = {
       "evaluate",
       "standardFormVertex",
       "modeling",
+      "additional",
     ],
   },
 };
@@ -759,6 +766,11 @@ function generateByType(
   config
 ) {
   switch (type) {
+    case "additional":
+      return generateAdditionalQuadraticFunctionQuestion(
+        config.difficulty || "Easy"
+      );
+
     case "vertex":
       return generateVertexQuestion(
         config
@@ -817,6 +829,8 @@ function generateQuadraticFunctions(
       "Difficulty must be Easy, Medium, or Hard."
     );
   }
+
+  config.difficulty = difficulty;
 
   const questions = [];
   const usedSignatures = new Set();

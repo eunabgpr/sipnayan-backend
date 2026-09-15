@@ -4,6 +4,10 @@ function randomInt(min, max) {
   ) + min;
 }
 
+const {
+  generateAdditionalSolvingQuestion,
+} = require("./additionalAlgebraQuestions");
+
 function shuffle(items) {
   const shuffled = [...items];
 
@@ -35,6 +39,7 @@ const DIFFICULTY_CONFIG = {
     questionTypes: [
       "factoring",
       "squareRoot",
+      "additional",
     ],
   },
 
@@ -46,6 +51,7 @@ const DIFFICULTY_CONFIG = {
       "squareRoot",
       "quadraticFormula",
       "discriminant",
+      "additional",
     ],
   },
 
@@ -59,6 +65,7 @@ const DIFFICULTY_CONFIG = {
       "discriminant",
       "sumOfRoots",
       "productOfRoots",
+      "additional",
     ],
   },
 };
@@ -649,6 +656,11 @@ function generateByType(
   config
 ) {
   switch (type) {
+    case "additional":
+      return generateAdditionalSolvingQuestion(
+        config.difficulty || "Easy"
+      );
+
     case "factoring":
       return generateFactoringQuestion(
         config
@@ -697,6 +709,8 @@ function generateSolvingQuadraticEquations(
       "Difficulty must be Easy, Medium, or Hard."
     );
   }
+
+  config.difficulty = difficulty;
 
   const questions = [];
   const usedSignatures = new Set();

@@ -1,6 +1,11 @@
 const difficultyConfig = require(
   "../arithmetic/difficultyConfig"
 );
+const {
+  generateAdditionalTrapezoidQuestion,
+} = require(
+  "./additionalGeometryQuestions"
+);
 
 function randomInt(min, max) {
   return (
@@ -527,6 +532,7 @@ function generateMissingKiteDiagonal() {
 
 function generateEasyQuestion() {
   const generators = [
+    () => generateAdditionalTrapezoidQuestion("Easy"),
     generateTrapezoidDefinition,
     generateTrapezoidParts,
     generateIsoscelesBaseAngle,
@@ -544,6 +550,7 @@ function generateEasyQuestion() {
 
 function generateMediumQuestion() {
   const generators = [
+    () => generateAdditionalTrapezoidQuestion("Medium"),
     generateIsoscelesBaseAngle,
     generateConsecutiveAngle,
     generateTrapezoidMedian,
@@ -561,6 +568,7 @@ function generateMediumQuestion() {
 
 function generateHardQuestion() {
   const generators = [
+    () => generateAdditionalTrapezoidQuestion("Hard"),
     generateConsecutiveAngle,
     generateTrapezoidMedian,
     generateKiteArea,
