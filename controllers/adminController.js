@@ -433,19 +433,6 @@ exports.updateUser = async (req, res) => {
       }
     }
 
-    // If the old role was Teacher,
-    // remove old classes.teacher_id assignment.
-    if (previousUser.role === "Teacher") {
-      await connection.query(
-        `
-        UPDATE classes
-        SET teacher_id = NULL
-        WHERE teacher_id = ?
-        `,
-        [userId]
-      );
-    }
-
     await connection.query(
       `
       UPDATE users
@@ -467,9 +454,14 @@ exports.updateUser = async (req, res) => {
       ]
     );
 
-    // If the updated role is Teacher and has a class,
-    // assign that teacher to the class.
+    // A selected class is an additional assignment for teachers.
     if (role === "Teacher" && class_id) {
+      await connection.query(
+        `INSERT IGNORE INTO teacher_classes (teacher_id, class_id)
+         VALUES (?, ?)`,
+        [userId, class_id]
+      );
+
       await connection.query(
         `
         UPDATE classes
