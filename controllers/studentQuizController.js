@@ -63,7 +63,12 @@ exports.getAvailableQuizzes = async (req, res) => {
      ON teacher.user_id = q.created_by
     AND teacher.role = 'Teacher'
     AND teacher.status = 'Active'
-    AND teacher.class_id = ?
+    AND EXISTS (
+      SELECT 1
+      FROM teacher_classes tc
+      WHERE tc.teacher_id = teacher.user_id
+        AND tc.class_id = ?
+    )
 
    WHERE q.is_active = 1
      AND q.class_id = ?
@@ -208,7 +213,12 @@ exports.getStudentQuizQuestions = async (req, res) => {
          ON teacher.user_id = q.created_by
         AND teacher.role = 'Teacher'
         AND teacher.status = 'Active'
-        AND teacher.class_id = ?
+        AND EXISTS (
+          SELECT 1
+          FROM teacher_classes tc
+          WHERE tc.teacher_id = teacher.user_id
+            AND tc.class_id = ?
+        )
        WHERE q.quiz_id = ?
          AND q.is_active = 1
          AND q.class_id = ?
@@ -385,7 +395,12 @@ exports.submitStudentQuiz = async (req, res) => {
          ON teacher.user_id = q.created_by
         AND teacher.role = 'Teacher'
         AND teacher.status = 'Active'
-        AND teacher.class_id = ?
+        AND EXISTS (
+          SELECT 1
+          FROM teacher_classes tc
+          WHERE tc.teacher_id = teacher.user_id
+            AND tc.class_id = ?
+        )
        WHERE q.quiz_id = ?
          AND q.is_active = 1
          AND q.class_id = ?

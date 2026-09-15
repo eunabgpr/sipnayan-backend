@@ -37,10 +37,6 @@ async function getTeacherContext(req) {
   if (!rows.length) return null;
 
   const teacher = rows[0];
-  const assignedClassId = teacher.class_id === null
-    ? null
-    : Number(teacher.class_id);
-
   if (
     requestedClassId !== null &&
     (!Number.isInteger(requestedClassId) || requestedClassId <= 0)
@@ -54,15 +50,15 @@ async function getTeacherContext(req) {
        grade_level,
        section,
        school_year
-     FROM classes
-     WHERE teacher_id = ?
-        OR class_id = ?
+     FROM classes c
+     INNER JOIN teacher_classes tc
+       ON tc.class_id = c.class_id
+      AND tc.teacher_id = ?
      ORDER BY
-       (class_id = ?) DESC,
        school_year DESC,
        grade_level ASC,
        section ASC`,
-    [teacherId, assignedClassId || 0, assignedClassId || 0]
+    [teacherId]
   );
 
   const selectedClass = requestedClassId === null
@@ -99,16 +95,13 @@ exports.getTeacherClasses = async (req, res) => {
          c.created_at,
          COUNT(u.user_id) AS total_students
        FROM classes c
-       INNER JOIN users teacher
-         ON teacher.user_id = ?
-        AND teacher.role = 'Teacher'
-        AND teacher.status = 'Active'
+       INNER JOIN teacher_classes tc
+         ON tc.class_id = c.class_id
+        AND tc.teacher_id = ?
        LEFT JOIN users u
          ON u.class_id = c.class_id
         AND u.role = 'Student'
         AND u.status = 'Active'
-       WHERE c.teacher_id = ?
-          OR c.class_id = teacher.class_id
        GROUP BY
          c.class_id,
          c.grade_level,
@@ -119,7 +112,7 @@ exports.getTeacherClasses = async (req, res) => {
          c.school_year DESC,
          c.grade_level ASC,
          c.section ASC`,
-      [teacherId, teacherId]
+      [teacherId]
     );
 
     return res.status(200).json({

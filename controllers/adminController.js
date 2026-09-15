@@ -990,23 +990,25 @@ exports.assignTeacherToClass = async (req, res) => {
     const previousTeacherId =
       classes[0].teacher_id;
 
-    // Remove this teacher from another class.
+    // Preserve all existing assignments and add this class assignment.
     await connection.query(
-      `
-      UPDATE classes
-      SET teacher_id = NULL
-      WHERE
-        teacher_id = ?
-        AND class_id <> ?
-      `,
+      `INSERT IGNORE INTO teacher_classes (teacher_id, class_id)
+       VALUES (?, ?)`,
       [teacher_id, classId]
     );
 
-    // Remove previous teacher's class_id.
+    // Remove only the previous teacher's assignment for this class.
     if (
       previousTeacherId &&
       previousTeacherId != teacher_id
     ) {
+      await connection.query(
+        `DELETE FROM teacher_classes
+         WHERE teacher_id = ?
+           AND class_id = ?`,
+        [previousTeacherId, classId]
+      );
+
       await connection.query(
         `
         UPDATE users
