@@ -140,16 +140,17 @@ async function teacherOwnsClass(executor, teacherId, classId) {
   const [classes] = await executor.query(
     `SELECT c.class_id
      FROM classes c
-     INNER JOIN users teacher
-       ON teacher.user_id = ?
-      AND teacher.role = 'Teacher'
-      AND teacher.status = 'Active'
      WHERE c.class_id = ?
        AND (
          c.teacher_id = ?
-         OR teacher.class_id = c.class_id
+         OR EXISTS (
+           SELECT 1
+           FROM teacher_classes tc
+           WHERE tc.teacher_id = ?
+             AND tc.class_id = c.class_id
+         )
        )`,
-    [teacherId, classId, teacherId]
+    [classId, teacherId, teacherId]
   );
 
   return classes.length > 0;

@@ -990,23 +990,26 @@ exports.assignTeacherToClass = async (req, res) => {
     const previousTeacherId =
       classes[0].teacher_id;
 
-    // Remove this teacher from another class.
+    // Keep all existing teacher-class assignments. The junction table
+    // supports multiple classes while classes.teacher_id remains compatible.
     await connection.query(
-      `
-      UPDATE classes
-      SET teacher_id = NULL
-      WHERE
-        teacher_id = ?
-        AND class_id <> ?
-      `,
+      `INSERT IGNORE INTO teacher_classes (teacher_id, class_id)
+       VALUES (?, ?)`,
       [teacher_id, classId]
     );
 
-    // Remove previous teacher's class_id.
+    // Remove the previous teacher only from this class's legacy pointer.
     if (
       previousTeacherId &&
       previousTeacherId != teacher_id
     ) {
+      await connection.query(
+        `DELETE FROM teacher_classes
+         WHERE teacher_id = ?
+           AND class_id = ?`,
+        [previousTeacherId, classId]
+      );
+
       await connection.query(
         `
         UPDATE users
@@ -1019,11 +1022,9 @@ exports.assignTeacherToClass = async (req, res) => {
 
     // Assign new teacher.
     await connection.query(
-      `
-      UPDATE classes
-      SET teacher_id = ?
-      WHERE class_id = ?
-      `,
+      `UPDATE classes
+       SET teacher_id = ?
+       WHERE class_id = ?`,
       [teacher_id, classId]
     );
 
