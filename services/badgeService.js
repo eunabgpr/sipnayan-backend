@@ -11,7 +11,7 @@ async function awardBadgesForStudent(executor, studentId) {
        b.badge_id
      FROM student_progress sp
      INNER JOIN badges b
-       ON b.required_xp <= sp.total_exp
+      ON b.required_value <= sp.total_exp
      WHERE sp.student_id = ?`,
     [studentId]
   );
@@ -43,10 +43,10 @@ async function getStudentBadgeData(executor, studentId) {
   const [badgeRows] = await executor.query(
     `SELECT
        b.badge_id,
-       b.name,
+      b.badge_name AS name,
        b.description,
-       b.required_xp,
-       b.icon,
+      b.required_value AS required_xp,
+      b.badge_icon AS icon,
        b.display_order,
        sb.earned_at
      FROM badges b

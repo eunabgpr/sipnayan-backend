@@ -1318,10 +1318,10 @@ exports.getLeaderboard = async (req, res) => {
             SELECT JSON_ARRAYAGG(
               JSON_OBJECT(
                 'badge_id', b.badge_id,
-                'name', b.name,
+                'name', b.badge_name,
                 'description', b.description,
-                'required_xp', b.required_xp,
-                'icon', b.icon,
+                'required_xp', b.required_value,
+                'icon', b.badge_icon,
                 'display_order', b.display_order,
                 'earned_at', sb.earned_at
               )
