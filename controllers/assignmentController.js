@@ -1,4 +1,7 @@
 const db = require("../config/database");
+const {
+  awardBadgesForStudent,
+} = require("../services/badgeService");
 
 const SUBJECT_TOPICS = {
   Arithmetic: [
@@ -1002,6 +1005,23 @@ exports.submitAssignment = async (req, res) => {
        WHERE attempt_id = ?`,
       [score, totalPoints, attemptId]
     );
+
+    await connection.query(
+      `INSERT INTO student_progress (
+         student_id,
+         current_level,
+         total_exp
+       )
+       VALUES (?, FLOOR(? / 100) + 1, ?)
+       ON DUPLICATE KEY UPDATE
+         total_exp = total_exp + VALUES(total_exp),
+         current_level = FLOOR(
+           (total_exp + VALUES(total_exp)) / 100
+         ) + 1`,
+      [req.user.user_id, score, score]
+    );
+
+    await awardBadgesForStudent(connection, req.user.user_id);
 
     await connection.commit();
     connection.release();

@@ -1,4 +1,7 @@
 const db = require("../config/database");
+const {
+  awardBadgesForStudent,
+} = require("../services/badgeService");
 
 const SUBJECT_TOPICS = {
   Arithmetic: [
@@ -1974,7 +1977,10 @@ exports.reviewQuizSubmission = async (
 
     const [attemptRows] =
       await connection.query(
-        `SELECT qa.attempt_id
+          `SELECT
+            qa.attempt_id,
+            qa.student_id,
+            qa.status
          FROM quiz_attempts qa
          INNER JOIN quizzes q
            ON q.quiz_id = qa.quiz_id
@@ -2038,6 +2044,68 @@ exports.reviewQuizSubmission = async (
           attemptId,
         ]
       );
+    }
+
+    const attempt = attemptRows[0];
+
+    if (attempt.status === "submitted") {
+      const [[scoreRow]] = await connection.query(
+        `SELECT
+           COUNT(qq.question_id) AS total_questions,
+           SUM(
+             CASE
+               WHEN qaa.selected_answer = qq.correct_answer THEN 1
+               ELSE 0
+             END
+           ) AS score,
+           SUM(
+             CASE
+               WHEN qaa.selected_answer = qq.correct_answer
+                 THEN qq.exp_reward
+               ELSE 0
+             END
+           ) AS exp_earned
+         FROM quiz_attempt_answers qaa
+         INNER JOIN quiz_questions qq
+           ON qq.question_id = qaa.question_id
+         WHERE qaa.attempt_id = ?`,
+        [attemptId]
+      );
+
+      const score = Number(scoreRow.score) || 0;
+      const totalQuestions = Number(scoreRow.total_questions) || 0;
+      const expEarned = Number(scoreRow.exp_earned) || 0;
+
+      await connection.query(
+        `UPDATE quiz_attempts
+         SET
+           score = ?,
+           total_questions = ?,
+           exp_earned = ?
+         WHERE attempt_id = ?
+           AND quiz_id = ?`,
+        [score, totalQuestions, expEarned, attemptId, quizId]
+      );
+
+      await connection.query(
+        `INSERT INTO student_progress (
+           student_id,
+           current_level,
+           total_exp,
+           total_quizzes_completed
+         )
+         VALUES (?, FLOOR(? / 100) + 1, ?, 1)
+         ON DUPLICATE KEY UPDATE
+           total_exp = total_exp + VALUES(total_exp),
+           total_quizzes_completed =
+             total_quizzes_completed + 1,
+           current_level = FLOOR(
+             (total_exp + VALUES(total_exp)) / 100
+           ) + 1`,
+        [attempt.student_id, expEarned, expEarned]
+      );
+
+      await awardBadgesForStudent(connection, attempt.student_id);
     }
 
     await connection.query(

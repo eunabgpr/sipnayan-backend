@@ -1,4 +1,7 @@
 const db = require("../config/database");
+const {
+  awardBadgesForStudent,
+} = require("../services/badgeService");
 
 const generateBasicOperations = require(
   "../generators/arithmetic/basicOperationsGenerator"
@@ -926,20 +929,7 @@ exports.submitPractice = async (req, res) => {
       ]
     );
 
-    await connection.query(
-      `INSERT IGNORE INTO student_badges (
-        student_id,
-        badge_id
-      )
-      SELECT
-        ?,
-        b.badge_id
-      FROM badges b
-      INNER JOIN student_progress sp
-        ON sp.student_id = ?
-      WHERE sp.total_exp >= b.exp_required`,
-      [studentId, studentId],
-    );
+    await awardBadgesForStudent(connection, studentId);
 
     await connection.commit();
     transactionStarted = false;
@@ -1328,9 +1318,11 @@ exports.getLeaderboard = async (req, res) => {
             SELECT JSON_ARRAYAGG(
               JSON_OBJECT(
                 'badge_id', b.badge_id,
-                'badge_name', b.badge_name,
+                'name', b.name,
                 'description', b.description,
-                'badge_icon', b.badge_icon,
+                'required_xp', b.required_xp,
+                'icon', b.icon,
+                'display_order', b.display_order,
                 'earned_at', sb.earned_at
               )
             )

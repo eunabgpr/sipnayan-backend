@@ -17,6 +17,7 @@ const teacherQuizRoutes = require("./routes/teacherQuizRoutes");
 const studentQuizRoutes = require("./routes/studentQuizRoutes");
 const reviewerRoutes = require("./routes/reviewerRoutes");
 const assignmentRoutes = require("./routes/assignmentRoutes");
+const studentBadgeRoutes = require("./routes/studentBadgeRoutes");
 
 const app = express();
 
@@ -34,6 +35,7 @@ app.use("/api/teacher", teacherQuizRoutes);
 app.use("/api/quizzes", studentQuizRoutes);
 app.use("/api/reviewers", reviewerRoutes);
 app.use("/api/assignments", assignmentRoutes);
+app.use("/api/students", studentBadgeRoutes);
 
 app.get("/", (req, res) => {
   res.send("XNLS API Running 🚀");
