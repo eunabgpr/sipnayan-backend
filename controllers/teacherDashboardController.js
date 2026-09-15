@@ -18,6 +18,47 @@ function supportStatus(score, activities) {
   return "Doing Well";
 }
 
+async function getAssignedClasses(teacherId) {
+  try {
+    const [classes] = await db.query(
+      `SELECT
+         c.class_id,
+         c.grade_level,
+         c.section,
+         c.school_year
+       FROM classes c
+       INNER JOIN teacher_classes tc
+         ON tc.class_id = c.class_id
+        AND tc.teacher_id = ?
+       ORDER BY c.school_year DESC, c.grade_level ASC, c.section ASC`,
+      [teacherId]
+    );
+
+    return classes;
+  } catch (error) {
+    if (error.code !== "ER_NO_SUCH_TABLE") throw error;
+
+    const [classes] = await db.query(
+      `SELECT DISTINCT
+         c.class_id,
+         c.grade_level,
+         c.section,
+         c.school_year
+       FROM classes c
+       LEFT JOIN users teacher
+         ON teacher.user_id = ?
+        AND teacher.role = 'Teacher'
+        AND teacher.status = 'Active'
+       WHERE c.teacher_id = ?
+          OR c.class_id = teacher.class_id
+       ORDER BY c.school_year DESC, c.grade_level ASC, c.section ASC`,
+      [teacherId, teacherId]
+    );
+
+    return classes;
+  }
+}
+
 async function getTeacherContext(req) {
   const teacherId = Number(req.user.user_id);
   const requestedClassId = req.query.class_id
@@ -44,22 +85,7 @@ async function getTeacherContext(req) {
     return { error: "Invalid class_id.", status: 400 };
   }
 
-  const [classes] = await db.query(
-    `SELECT
-       class_id,
-       grade_level,
-       section,
-       school_year
-     FROM classes
-     INNER JOIN teacher_classes tc
-       ON tc.class_id = classes.class_id
-      AND tc.teacher_id = ?
-     ORDER BY
-       school_year DESC,
-       grade_level ASC,
-       section ASC`,
-    [teacherId]
-  );
+  const classes = await getAssignedClasses(teacherId);
 
   const selectedClass = requestedClassId === null
     ? classes[0] || null
@@ -86,34 +112,57 @@ exports.getTeacherClasses = async (req, res) => {
   try {
     const teacherId = Number(req.user.user_id);
 
-    const [classes] = await db.query(
-      `SELECT
-         c.class_id,
-         c.grade_level,
-         c.section,
-         c.school_year,
-         c.created_at,
-         COUNT(u.user_id) AS total_students
-       FROM classes c
-       INNER JOIN teacher_classes tc
-         ON tc.class_id = c.class_id
-        AND tc.teacher_id = ?
-       LEFT JOIN users u
-         ON u.class_id = c.class_id
-        AND u.role = 'Student'
-        AND u.status = 'Active'
-       GROUP BY
-         c.class_id,
-         c.grade_level,
-         c.section,
-         c.school_year,
-         c.created_at
-       ORDER BY
-         c.school_year DESC,
-         c.grade_level ASC,
-         c.section ASC`,
-      [teacherId]
-    );
+    let classes;
+
+    try {
+      [classes] = await db.query(
+        `SELECT
+           c.class_id,
+           c.grade_level,
+           c.section,
+           c.school_year,
+           c.created_at,
+           COUNT(u.user_id) AS total_students
+         FROM classes c
+         INNER JOIN teacher_classes tc
+           ON tc.class_id = c.class_id
+          AND tc.teacher_id = ?
+         LEFT JOIN users u
+           ON u.class_id = c.class_id
+          AND u.role = 'Student'
+          AND u.status = 'Active'
+         GROUP BY c.class_id, c.grade_level, c.section,
+           c.school_year, c.created_at
+         ORDER BY c.school_year DESC, c.grade_level ASC, c.section ASC`,
+        [teacherId]
+      );
+    } catch (error) {
+      if (error.code !== "ER_NO_SUCH_TABLE") throw error;
+
+      [classes] = await db.query(
+        `SELECT
+           c.class_id,
+           c.grade_level,
+           c.section,
+           c.school_year,
+           c.created_at,
+           COUNT(u.user_id) AS total_students
+         FROM classes c
+         LEFT JOIN users teacher
+           ON teacher.user_id = ?
+          AND teacher.role = 'Teacher'
+          AND teacher.status = 'Active'
+         LEFT JOIN users u
+           ON u.class_id = c.class_id
+          AND u.role = 'Student'
+          AND u.status = 'Active'
+         WHERE c.teacher_id = ? OR c.class_id = teacher.class_id
+         GROUP BY c.class_id, c.grade_level, c.section,
+           c.school_year, c.created_at
+         ORDER BY c.school_year DESC, c.grade_level ASC, c.section ASC`,
+        [teacherId, teacherId]
+      );
+    }
 
     return res.status(200).json({
       message: "Teacher classes retrieved successfully.",
