@@ -2,11 +2,75 @@ const jwt = require("jsonwebtoken");
 const bcrypt = require("bcrypt");
 const db = require("../config/database");
 
+const LOGIN_DATABASE_TIMEOUT_MS = 10000;
+
+function createDatabaseTimeoutError() {
+  const error = new Error("Database request timed out.");
+  error.code = "DB_TIMEOUT";
+  return error;
+}
+
+async function getConnectionWithTimeout() {
+  let timedOut = false;
+  let timer;
+
+  const acquisition = db.getConnection().then((connection) => {
+    if (timedOut) {
+      connection.destroy();
+      throw createDatabaseTimeoutError();
+    }
+
+    return connection;
+  });
+
+  try {
+    return await Promise.race([
+      acquisition,
+      new Promise((resolve, reject) => {
+        timer = setTimeout(() => {
+          timedOut = true;
+          reject(createDatabaseTimeoutError());
+        }, LOGIN_DATABASE_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function queryWithTimeout(connection, sql, values) {
+  let timer;
+
+  try {
+    return await Promise.race([
+      connection.query(sql, values),
+      new Promise((resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(createDatabaseTimeoutError());
+        }, LOGIN_DATABASE_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 exports.login = async (req, res) => {
+  let connection;
+
   try {
     const { student_number, password } = req.body;
 
-    const [rows] = await db.query(
+    if (!student_number || !password) {
+      return res.status(400).json({
+        message: "Student number and password are required.",
+      });
+    }
+
+    connection = await getConnectionWithTimeout();
+
+    const [rows] = await queryWithTimeout(
+      connection,
       "SELECT * FROM users WHERE student_number = ?",
       [student_number]
     );
@@ -36,7 +100,8 @@ exports.login = async (req, res) => {
     let classes = [];
 
     if (user.role === "Teacher") {
-      const [classRows] = await db.query(
+      const [classRows] = await queryWithTimeout(
+        connection,
         `SELECT c.class_id, c.grade_level, c.section, c.school_year
          FROM teacher_classes tc
          INNER JOIN classes c ON c.class_id = tc.class_id
@@ -84,8 +149,23 @@ exports.login = async (req, res) => {
   } catch (error) {
     console.error(error);
 
+    if (error.code === "DB_TIMEOUT" || error.code === "ETIMEDOUT") {
+      if (connection && error.code === "DB_TIMEOUT") {
+        connection.destroy();
+        connection = null;
+      }
+
+      return res.status(503).json({
+        message: "The database is temporarily unavailable. Please try again.",
+      });
+    }
+
     return res.status(500).json({
       message: "Server error.",
     });
+  } finally {
+    if (connection) {
+      connection.release();
+    }
   }
 };

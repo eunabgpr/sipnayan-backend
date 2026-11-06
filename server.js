@@ -26,6 +26,15 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+app.use("/api/auth/login", (req, res, next) => {
+  res.setTimeout(15000, () => {
+    if (!res.headersSent) {
+      res.status(503).json({ message: "Server is busy. Please try again." });
+    }
+  });
+  next();
+});
+
 app.use("/uploads", express.static(uploadsRoot));
 
 app.use("/api/auth", authRoutes);
@@ -95,6 +104,18 @@ app.use((error, req, res, next) => {
 
 const PORT = process.env.PORT || 3000;
 
-app.listen(PORT, "0.0.0.0", () => {
+const server = app.listen(PORT, "0.0.0.0", () => {
   console.log(`🚀 Server running on port ${PORT}`);
+});
+
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
+
+process.on("unhandledRejection", (reason) => {
+  console.error("Unhandled rejection:", reason);
+});
+
+process.on("uncaughtException", (error) => {
+  console.error("Uncaught exception:", error);
+  process.exit(1);
 });
